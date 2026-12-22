@@ -28,11 +28,16 @@ get a "Rotate your device" overlay with gameplay auto-paused behind it,
 and Start tries fullscreen + landscape orientation lock on touch devices
 where the browser supports it.
 
-Music (all generated WebAudio, no assets): calm triumphant menu loop
-(slow sunrise chords + arpeggio) and a separate faster, driving gameplay
-loop (pulsing bass, percussion, minor arpeggio, intensifies with
-distance). They crossfade on menu <-> gameplay and respect the music
-volume slider. Pause suspends gameplay music; resume restarts it.
+Music: the main menu has an original composed theme,
+assets/menu-music.mp3 (36s seamless loop, heroic sunrise mountain mood:
+warm pads, plucked melody, horn line, soft bass and gentle percussion,
+-16.5 LUFS, 564KB). It starts when the menu appears after the intro
+ends or is skipped (never over the narration; if the intro played muted
+with no tap, a TAP FOR MUSIC chip appears and the first tap starts it),
+loops seamlessly, crossfades into the separate faster generated
+gameplay loop on Start, and returns on menu/game over. Both respect the
+Settings music volume slider (0 = mute); menu music pauses when the tab
+is hidden and resumes on return.
 
 ## Swapping in the full narrated startup video
 When Meecoin_Game.mp4 is added (e.g. via GitHub), change ONE line at the

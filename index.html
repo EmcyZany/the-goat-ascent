@@ -66,6 +66,7 @@
   .menu-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
   .menu-btn{background:rgba(12,16,34,.72);color:#fff;border:2px solid rgba(245,197,66,.65);border-radius:12px;padding:clamp(8px,1.8vmin,14px) clamp(14px,3.4vmin,28px);font-size:clamp(12px,2.2vmin,16px);font-weight:800;letter-spacing:1.5px;cursor:pointer;backdrop-filter:blur(5px);transition:all .15s}
   .menu-btn:hover{background:rgba(245,197,66,.9);color:#1d1403}
+  #music-hint{position:absolute;left:max(clamp(14px,3vmin,24px),env(safe-area-inset-left));bottom:max(clamp(14px,3vmin,24px),env(safe-area-inset-bottom));z-index:5;display:none;align-items:center;gap:8px;background:rgba(10,14,28,.6);color:#ffe9a8;border:2px solid rgba(245,197,66,.8);border-radius:999px;padding:clamp(7px,1.5vmin,11px) clamp(14px,2.6vmin,20px);font-size:clamp(12px,2vmin,15px);font-weight:800;letter-spacing:1px;cursor:pointer;backdrop-filter:blur(4px);animation:pulse 1.8s infinite}
   .menu-best{font-size:clamp(12px,2vmin,16px);font-weight:700;text-shadow:0 2px 8px #000;color:#ffe9a8}
   .mee-brand{font-size:clamp(10px,1.7vmin,12px);letter-spacing:3px;opacity:.85;text-shadow:0 2px 8px #000}
 
@@ -179,6 +180,7 @@
     <h1 class="game-title">THE GOAT<br>ASCENT</h1>
     <div class="menu-tag">The mountain is collapsing. Jump. Climb. Survive.</div>
   </div>
+  <button id="music-hint" aria-label="Tap for menu music">&#128263; TAP FOR MUSIC</button>
   <div class="menu-bottom">
     <button id="start-btn">START GAME</button>
     <div class="menu-row">
@@ -304,6 +306,9 @@
 // >>> the GitHub mirror uses the smaller 480p encode of the same film.
 const INTRO_VIDEO_SRC = 'assets/intro-final.mp4';
 const MENU_BG_SRC = 'assets/menu-bg.jpg';
+// >>> MAIN MENU MUSIC: original composed theme (36s seamless loop,
+// >>> assets/menu-music.mp3). Gameplay music stays generated WebAudio.
+const MENU_MUSIC_SRC = 'assets/menu-music.mp3';
 
 /* ---------------- persistence ---------------- */
 const store = {
@@ -330,6 +335,7 @@ const COSTUMES = [
 const AudioSys = {
   ctx:null, musicGain:null, sfxGain:null, windGain:null, musicTimer:null, step:0,
   menuBus:null, gameBus:null,
+  menuEl:null, menuFadeTimer:null, menuPending:false,  // menu theme <audio>
   musicMode:null,      // what is actually playing: 'menu' | 'game' | null
   desiredMode:null,    // what should play once audio is unlocked
   init(){
@@ -352,12 +358,68 @@ const AudioSys = {
   unlock(){
     this.init();
     if(this.ctx&&this.ctx.state==='suspended') this.ctx.resume();
-    if(this.desiredMode&&this.musicMode!==this.desiredMode) this.setMusicMode(this.desiredMode);
+    if(this.desiredMode==='menu'&&this.menuEl&&this.menuEl.paused) this.playMenuMusic();
+    else if(this.desiredMode&&this.musicMode!==this.desiredMode) this.setMusicMode(this.desiredMode);
+  },
+  /* --- main menu theme: real audio file, seamless loop --- */
+  ensureMenuEl(){
+    if(this.menuEl) return this.menuEl;
+    const el=new Audio(MENU_MUSIC_SRC);
+    el.loop=true; el.preload='auto'; el.volume=0;
+    this.menuEl=el; return el;
+  },
+  preloadMenu(){ try{ this.ensureMenuEl().load(); }catch(e){} },
+  menuTargetVol(){ return (settings.music/100)*0.9; },
+  fadeMenuEl(to,durMs,pauseAtEnd){
+    const el=this.ensureMenuEl();
+    if(this.menuFadeTimer){ clearInterval(this.menuFadeTimer); this.menuFadeTimer=null; }
+    const from=el.volume, t0=performance.now();
+    this.menuFadeTimer=setInterval(()=>{
+      const k=Math.min(1,(performance.now()-t0)/durMs);
+      el.volume=Math.max(0,Math.min(1,from+(to-from)*k));
+      if(k>=1){ clearInterval(this.menuFadeTimer); this.menuFadeTimer=null;
+        if(pauseAtEnd&&to===0) el.pause(); }
+    },40);
+  },
+  playMenuMusic(){
+    const el=this.ensureMenuEl();
+    const p=el.play();
+    if(p&&p.then) p.then(()=>{
+      this.menuPending=false; this.showMusicHint(false);
+      this.fadeMenuEl(this.menuTargetVol(),1200,false);
+    }).catch(()=>{
+      // No user gesture yet (intro played muted): start on first tap.
+      this.menuPending=true; this.showMusicHint(true);
+    });
+    else this.fadeMenuEl(this.menuTargetVol(),1200,false);
+  },
+  stopMenuMusic(fadeMs){
+    this.menuPending=false; this.showMusicHint(false);
+    if(this.menuEl&&!this.menuEl.paused) this.fadeMenuEl(0,fadeMs||800,true);
+  },
+  showMusicHint(show){
+    const h=document.getElementById('music-hint');
+    if(h) h.style.display=show?'flex':'none';
   },
   // mode: 'menu' | 'game' | null (silence, e.g. during intro video)
+  // Menu = composed theme file (assets/menu-music.mp3, seamless loop);
+  // game = faster generated WebAudio loop. They crossfade, never overlap
+  // at full volume, and neither plays over the intro narration.
   setMusicMode(mode){
     this.desiredMode = mode;
-    if(!this.ctx) return;                       // starts on first unlock()
+    if(mode==='menu'){
+      if(this.musicTimer){ clearInterval(this.musicTimer); this.musicTimer=null; }
+      if(this.ctx){ const t=this.ctx.currentTime;
+        this.gameBus.gain.cancelScheduledValues(t);
+        this.gameBus.gain.setValueAtTime(this.gameBus.gain.value,t);
+        this.gameBus.gain.linearRampToValueAtTime(0,t+0.8);
+      }
+      this.musicMode='menu';
+      this.playMenuMusic();              // may pend until first gesture
+      return;
+    }
+    this.stopMenuMusic(800);             // fade theme out on Start/intro
+    if(!this.ctx){ this.musicMode=null; return; }  // game starts on unlock
     if(this.musicMode===mode) return;
     this.musicMode = mode;
     if(this.musicTimer){ clearInterval(this.musicTimer); this.musicTimer=null; }
@@ -365,18 +427,17 @@ const AudioSys = {
     [this.menuBus,this.gameBus].forEach(b=>{
       b.gain.cancelScheduledValues(t);
       b.gain.setValueAtTime(b.gain.value,t);
-      b.gain.linearRampToValueAtTime(0,t+0.7);  // fade the old track out
+      b.gain.linearRampToValueAtTime(0,t+0.7);
     });
     if(!mode) return;
-    const bus = mode==='menu'?this.menuBus:this.gameBus;
-    bus.gain.linearRampToValueAtTime(1,t+1.1);  // fade the new track in
+    this.gameBus.gain.linearRampToValueAtTime(1,t+1.1);
     this.step=0;
-    if(mode==='menu'){ this.playMenuBar(); this.musicTimer=setInterval(()=>this.playMenuBar(),4200); }
-    else { this.playGameStep(); this.musicTimer=setInterval(()=>this.playGameStep(),300); }
+    this.playGameStep(); this.musicTimer=setInterval(()=>this.playGameStep(),300);
   },
   // Pause: stop the sequencer + fade out, remember mode for resume.
   suspendMusic(){
-    if(!this.ctx) return;
+    if(this.menuEl&&!this.menuEl.paused) this.fadeMenuEl(0,350,true);
+    if(!this.ctx){ this.musicMode=null; return; }
     if(this.musicTimer){ clearInterval(this.musicTimer); this.musicTimer=null; }
     const t=this.ctx.currentTime;
     [this.menuBus,this.gameBus].forEach(b=>{
@@ -397,6 +458,8 @@ const AudioSys = {
     o.connect(g); g.connect(bus); o.start(t); o.stop(t+dur+0.05);
   },
   applyVolumes(){
+    if(this.menuEl&&this.desiredMode==='menu'&&!this.menuEl.paused)
+      this.fadeMenuEl(this.menuTargetVol(),150,false);
     if(!this.ctx) return;
     this.musicGain.gain.value = (settings.music/100)*0.5;
     this.sfxGain.gain.value   = (settings.sfx/100)*0.9;
@@ -447,26 +510,7 @@ const AudioSys = {
     const lfo=this.ctx.createOscillator(), lg=this.ctx.createGain();
     lfo.frequency.value=0.09; lg.gain.value=190; lfo.connect(lg); lg.connect(f.frequency); lfo.start();
   },
-  // (a) MAIN MENU music: calm, triumphant, spacious — slow sunrise chords
-  // (C - G - Am - F, add9 colour) with a gentle high arpeggio.
-  playMenuBar(){
-    if(!this.ctx||this.musicMode!=='menu') return;
-    const chords=[
-      [130.8,196.0,261.6,329.6,587.3],   // C  add9
-      [98.0,146.8,246.9,293.7,440.0],    // G  add9
-      [110.0,164.8,261.6,329.6,493.9],   // Am add9
-      [87.3,130.8,220.0,261.6,392.0]     // F  add9
-    ];
-    const ch=chords[this.step%4]; this.step++;
-    ch.forEach((fr,i)=>this.padNote(fr,0,4.6,i<2?0.055:0.04,this.menuBus));
-    // sparse sparkling arpeggio above the pad
-    [2,3,4,3].forEach((idx,i)=>{
-      this.padNote(ch[idx]*2,0.7+i*0.85,1.6,0.028,this.menuBus,'sine');
-    });
-    // soft low root swell, like wind over the summit
-    this.padNote(ch[0]/2,0,4.6,0.05,this.menuBus,'sine');
-  },
-  // (b) GAMEPLAY music: faster, driving, tense — pulsing bass, percussive
+  // GAMEPLAY music: faster, driving, tense — pulsing bass, percussive
   // ticks and a minor arpeggio; layers/tempo feel intensify with distance.
   playGameStep(){
     if(!this.ctx||this.musicMode!=='game') return;
@@ -2063,6 +2107,7 @@ function updateMenuBest(){
 let introDone=false;
 function startIntro(){
   gameState='intro'; introDone=false;
+  AudioSys.preloadMenu();                 // theme ready for the menu
   AudioSys.setMusicMode(null);            // no music over the intro narration
   showScreen('intro-screen');
   $('intro-screen').classList.remove('fading');
@@ -2341,7 +2386,15 @@ function checkOrientation(){
 addEventListener('resize',checkOrientation);
 addEventListener('orientationchange',()=>setTimeout(checkOrientation,60));
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&gameState==='playing') pauseGame();
+  if(document.hidden){
+    if(gameState==='playing') pauseGame();
+    else if(AudioSys.desiredMode==='menu') AudioSys.suspendMusic();
+  }else if(AudioSys.desiredMode==='menu'&&gameState==='menu'){
+    AudioSys.setMusicMode('menu');       // resume theme on return to tab
+  }
+});
+$('music-hint').addEventListener('click',e=>{
+  e.stopPropagation(); AudioSys.unlock();
 });
 
 /* ---------------- boot ---------------- */
@@ -2350,6 +2403,11 @@ window.__goat={
   get musicMode(){ return AudioSys.musicMode; },
   get desiredMusicMode(){ return AudioSys.desiredMode; },
   get audioState(){ return AudioSys.ctx?AudioSys.ctx.state:'none'; },
+  get menuMusicPlaying(){ const el=AudioSys.menuEl;
+    return !!el&&!el.paused&&!el.ended; },
+  get menuMusicTime(){ return AudioSys.menuEl?AudioSys.menuEl.currentTime:0; },
+  get menuMusicVolume(){ return AudioSys.menuEl?AudioSys.menuEl.volume:0; },
+  get menuMusicPending(){ return AudioSys.menuPending; },
   get introPlaying(){ const v=document.getElementById('intro-video');
     return !!v&&!v.paused&&!v.ended&&v.currentTime>0; },
   get introMuted(){ const v=document.getElementById('intro-video'); return !!v&&v.muted; },
