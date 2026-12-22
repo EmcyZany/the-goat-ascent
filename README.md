@@ -129,3 +129,23 @@ Point it at the new file. Nothing else changes.
   ~1.3-1.5k in the opening view. Real-device check still recommended.
 - Remaining gap vs cinematic: primitive-built goat/environment, not a
   rigged .glb model. That is the next quality jump if Favour wants it.
+
+## Final narrated startup video (2026-12-22)
+- Favour's final film Meecoin_Game.mp4 downloaded from her Google Drive
+  (113,250,573 bytes, 1920x1080, 30fps, 63.8s, AAC narration, -17.2 LUFS).
+  Master kept at ~/workspace/the-goat-ascent/final-video/Meecoin_Game.mp4.
+- Web encodes: intro-final-720.mp4 (1280x720, 18.6MB, in game/assets as
+  intro-final.mp4 for Vercel) and intro-final-480.mp4 (854x480, 8.8MB,
+  in pages-mirror-v2/assets as intro-final.mp4 for GitHub Pages/mobile).
+  Both H.264+AAC, faststart, full duration + narration.
+- The film ends exactly on the Scene 7 final frame (verified visually),
+  which is also the menu background: on end/skip the video crossfades
+  ~600ms into the menu. Menu music starts only after the intro ends or
+  is skipped, so it never clashes with narration. Settings > Replay
+  Intro plays the final film. Old assets/intro-scene7.mp4 kept as
+  unreferenced fallback.
+- Live: https://the-goat-ascent.vercel.app (720p). GitHub mirror v2
+  package ready at ~/workspace/the-goat-ascent/pages-mirror-v2/
+  (index.html + assets/intro-final.mp4 480p + menu-bg.jpg +
+  three.min.js + README, no base64 hack) for browser upload to
+  EmcyZany/the-goat-ascent, then https://emcyzany.github.io/the-goat-ascent/
