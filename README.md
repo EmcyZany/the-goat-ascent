@@ -178,3 +178,42 @@ ultrawide side bars; SKIP / TAP FOR SOUND / HUD / touch pad respect
 safe-area insets (notch/punch-hole).
 Smaller encodes (faststart, narration loudness ~-17.3 LUFS unchanged):
 720p 18.6MB -> 11.6MB (Vercel), 480p 8.8MB -> 6.6MB (GitHub/phone).
+
+## Difficulty progression (2026-12-22, Favour)
+"We should make it tougher as players play it. From easy to medium to
+hard." Implemented Easy -> Medium -> Hard -> Extreme (final tier per
+GDD), by rows climbed (distance = row x 4.3m), with parameters
+interpolating smoothly between anchor rows 0/25/60/110/170 so it ramps
+gradually inside each tier, not a sudden spike:
+
+| Tier | Rows | Distance | Score | Coins |
+|---|---|---|---|---|
+| EASY | 0-24 | 0-103 m | x1 | 1 |
+| MEDIUM | 25-59 | 108-254 m | x1.5 | 1 |
+| HARD | 60-109 | 258-469 m | x2 | 2 |
+| EXTREME | 110+ | 473 m+ | x3 | 2 |
+
+What toughens (Easy start -> Extreme max at row 170): side stones
+80% -> 42% (fewer choices), spikes on side stones 3% -> 32% (clusters
+in Hard/Extreme), cracked stones 3% -> 42%, sinking 0% -> 26% and
+moving 0% -> 22% (both introduced at Medium; blue down-cone = sinking,
+gold side-cones = moving, goat rides them), stand-before-collapse
+8.5s -> 3.4s (cracked x0.58, sinking x0.72, moving x0.85, min 2.0s),
+left-behind collapse delay 0.95s -> 0.50s, boulders none on Easy then
+every ~12s -> ~6s with warning 1.15s -> 0.88s and faster fall, hearts
+6% -> 1.5%, shields 5% -> 2.5%, coins 34% -> 20% but worth 2 from
+Hard and sometimes sitting on spike stones (risk = reward), height
+variation and guaranteed-lane changes increase, gameplay music
+intensity 0.15 -> 1.0 with extra layers in Hard/Extreme, and the
+sky/fog/sun mood darkens from golden morning to stormy dusk.
+Feedback: colour-coded HUD tier chip with score multiplier, big
+banner + sound cue + vibration on tier-up ("MEDIUM - The mountain
+fights back!", "HARD - Hold on, little goat!", "EXTREME - Only
+legends climb here!"), game-over screen and leaderboard show tier
+reached. Fairness guarantee: every row always has a guaranteed-path
+stone at most one lane from the previous path stone and never with
+spikes, so a safe tap-jump route always exists; boulders are always
+telegraphed by shadow + warning before falling. Verified headless:
+20/20 checks (thresholds, ramp, banner/HUD, coin values, game-over
+tier, safe-route BFS to row 600, hazard-rate bands, zero console
+errors); screenshots preview-diff-easy.png / preview-diff-hard.png.

@@ -99,6 +99,21 @@
   #hud-hearts{font-size:clamp(15px,3vmin,21px);letter-spacing:2px}
   #pause-btn{pointer-events:auto;background:rgba(10,14,28,.55);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:13px;width:clamp(40px,7vmin,50px);height:clamp(40px,7vmin,50px);font-size:clamp(15px,2.8vmin,20px);cursor:pointer}
   #hud-msg{position:absolute;top:16%;left:0;right:0;text-align:center;font-size:clamp(18px,4.2vmin,33px);font-weight:900;letter-spacing:1px;text-shadow:0 3px 12px #000;opacity:0;transition:opacity .25s}
+  /* Difficulty tier chip (Easy -> Medium -> Hard -> Extreme) */
+  #hud-diff{font-size:clamp(13px,2.6vmin,19px);letter-spacing:2px;text-align:center;transition:color .4s,border-color .4s}
+  #hud-diff small{display:block;font-size:clamp(9px,1.7vmin,12px);letter-spacing:1px;opacity:.9;font-weight:700}
+  #hud-diff.tier-0{color:#7be495;border-color:rgba(123,228,149,.65)}
+  #hud-diff.tier-1{color:#ffd95e;border-color:rgba(255,217,94,.7)}
+  #hud-diff.tier-2{color:#ff9d5c;border-color:rgba(255,157,92,.75)}
+  #hud-diff.tier-3{color:#ff5d7a;border-color:rgba(255,93,122,.8)}
+  /* Tier-up banner */
+  #tier-banner{position:absolute;top:26%;left:0;right:0;text-align:center;pointer-events:none;opacity:0;transform:scale(.82);transition:opacity .3s,transform .3s}
+  #tier-banner.show{opacity:1;transform:scale(1)}
+  #tier-banner .tb-name{font-size:clamp(34px,8.5vmin,64px);font-weight:900;letter-spacing:6px;text-shadow:0 4px 0 rgba(60,35,0,.8),0 10px 30px #000}
+  #tier-banner .tb-sub{font-size:clamp(14px,3vmin,22px);font-weight:800;letter-spacing:1px;text-shadow:0 3px 12px #000;margin-top:2px}
+  #tier-banner.tier-1 .tb-name{color:#ffd95e}
+  #tier-banner.tier-2 .tb-name{color:#ff9d5c}
+  #tier-banner.tier-3 .tb-name{color:#ff5d7a}
   #controls-hint{position:absolute;bottom:12px;left:0;right:0;text-align:center;font-size:13px;font-weight:700;opacity:.85;text-shadow:0 2px 6px #000;padding:0 10px}
   /* Hold-to-charge jump meter: fills while a command is held; past the
      notch the jump becomes a LONG jump (2 steps, can overshoot and fall). */
@@ -232,6 +247,7 @@
 <div id="hud">
   <div class="hud-top">
     <div class="hud-box"><div id="hud-score">0</div><div id="hud-distance">0 m</div></div>
+    <div class="hud-box tier-0" id="hud-diff">EASY<small>SCORE x1</small></div>
     <div class="hud-right">
       <div class="hud-box" id="hud-hearts"></div>
       <div class="hud-box" id="hud-coins">&#129689; 0</div>
@@ -239,6 +255,7 @@
     </div>
   </div>
   <div id="hud-msg"></div>
+  <div id="tier-banner"><div class="tb-name">MEDIUM</div><div class="tb-sub"></div></div>
   <div id="touch-pad">
     <button class="tp-up" data-cmd="up" aria-label="Jump higher">&#9650;</button>
     <button class="tp-left" data-cmd="left" aria-label="Jump left">&#9664;</button>
@@ -275,6 +292,8 @@
       <div><b id="go-distance">0 m</b><span>DISTANCE</span></div>
       <div><b id="go-coins">0</b><span>COINS</span></div>
       <div><b id="go-best">0</b><span>PERSONAL BEST</span></div>
+      <div><b id="go-tier">EASY</b><span>TIER REACHED</span></div>
+      <div><b id="go-jumps">0</b><span>JUMPS</span></div>
     </div>
     <div class="btn-col">
       <button class="big-btn" id="again-btn">PLAY AGAIN</button>
@@ -497,6 +516,12 @@ const AudioSys = {
   collapse(){ this.noise(0.9,0.4,300); this.tone(60,0.9,'sine',0.3,34); },
   fall(){ this.tone(700,0.9,'sine',0.16,120); },
   gameover(){ [392,330,262,196].forEach((f,i)=>this.tone(f,0.34,'triangle',0.18,null,i*0.22)); },
+  tierUp(tier){ // rising heroic cue, bigger for harder tiers
+    const base=[440,523,587][Math.min(2,Math.max(0,tier-1))]||440;
+    [1,1.25,1.5,2].forEach((m,i)=>this.tone(base*m,0.32,'triangle',0.2,null,i*0.13));
+    this.noise(0.5,0.1,900,0.05);
+    if(tier>=3) this.tone(base*2.5,0.5,'sawtooth',0.08,null,0.52);
+  },
   click(){ this.tone(840,0.07,'triangle',0.12,620); },
   startWind(){
     const len = 2*this.ctx.sampleRate;
@@ -518,7 +543,8 @@ const AudioSys = {
     const bar=(step>>3)%4, beat=step%8;
     const roots=[110.0,87.3,130.8,98.0];    // Am - F - C - G (driving)
     const root=roots[bar];
-    const intensity=Math.min(1,(typeof run!=='undefined'&&run?run.row:0)/90);
+    const intensity=(typeof run!=='undefined'&&run&&typeof diffIntensityAt==='function')
+      ?diffIntensityAt(run.row):0.15;   // rises with difficulty tier
     // bass pulse on every 8th, octave hop on off-beats
     this.padNote(beat%2?root*2:root,0,0.26,0.11,this.gameBus,'sawtooth');
     // percussive tick (filtered noise) on off-beats, louder as you climb
@@ -536,6 +562,10 @@ const AudioSys = {
     if(beat===0){
       [1,1.5,2].forEach(m=>this.padNote(root*2*m,0,2.2,0.03,this.gameBus));
     }
+    // Hard/Extreme: driving 16th ticks + low octave growl
+    if(intensity>0.6&&beat%2===0) this.musicNoise(0.035,0.05,6800);
+    if(intensity>0.8&&(beat===2||beat===6))
+      this.padNote(root/2,0,0.3,0.13,this.gameBus,'sawtooth');
   },
   musicNoise(dur,vol,filterFreq){
     if(!this.ctx) return;
@@ -790,8 +820,10 @@ function initThree(){
   sun.shadow.camera.top=30; sun.shadow.camera.bottom=-30;
   sun.shadow.camera.far=160; sun.shadow.bias=-0.0006;
   scene.add(sun); scene.add(sun.target); scene.userData.sun=sun;
-  scene.add(new THREE.HemisphereLight(0xc4dcff,0x9a7c5c,0.85));
+  const hemi=new THREE.HemisphereLight(0xc4dcff,0x9a7c5c,0.85);
+  scene.add(hemi); scene.userData.hemi=hemi;
   const fill=new THREE.DirectionalLight(0xfff2dd,0.55); fill.position.set(30,18,-40); scene.add(fill);
+  scene.userData.fill=fill;
   // warm sun glow low on the horizon, as in Scene 7
   const sunGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:MATS.glowTex,color:0xffd9a0,transparent:true,opacity:0.5,depthWrite:false,fog:false}));
   sunGlow.scale.set(170,105,1); sunGlow.position.set(-150,42,-330); scene.add(sunGlow);
@@ -1369,11 +1401,22 @@ function makePlatformMesh(){
   shieldRing.rotation.x=Math.PI/2.4; shield.add(shieldRing);
   shield.add(glowSprite(0x5db8ff,1.9));
   shield.position.y=0.95; shield.visible=false; g.add(shield);
+  // stone-type markers: blue down-cone = sinking, gold side-cones = moving
+  const sinkMark=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.62,10),
+    new THREE.MeshStandardMaterial({color:0x3fa7ff,emissive:0x0a4a86,emissiveIntensity:0.9,roughness:0.4}));
+  sinkMark.rotation.x=Math.PI; sinkMark.position.set(1.25,0.75,0.9);
+  sinkMark.visible=false; g.add(sinkMark);
+  const moveMark=new THREE.Group();
+  [-1,1].forEach(sd=>{
+    const c=new THREE.Mesh(new THREE.ConeGeometry(0.24,0.55,10),MATS.gold);
+    c.rotation.z=sd*-Math.PI/2; c.position.set(sd*0.42,0,0); moveMark.add(c);
+  });
+  moveMark.position.set(0,1.85,-1.15); moveMark.visible=false; g.add(moveMark);
   // destination glow ring
   const ring=new THREE.Mesh(new THREE.TorusGeometry(1.6,0.065,8,40),
     new THREE.MeshBasicMaterial({color:0xffd95e,transparent:true,opacity:0.0}));
   ring.rotation.x=Math.PI/2; ring.position.y=0.07; g.add(ring);
-  g.userData={cracks,spikes,coin,heart,shield,ring,shrub:tree,tree,tufts,grass};
+  g.userData={cracks,spikes,coin,heart,shield,ring,shrub:tree,tree,tufts,grass,sinkMark,moveMark};
   return g;
 }
 function obtainPlatform(){
@@ -1389,6 +1432,110 @@ function releasePlatform(p){
 const keyOf=(row,lane)=>row+'_'+lane;
 function rowHeight(row){ return row*0.32; }   // the climb: every row a little higher
 
+/* ============================================================
+   DIFFICULTY PROGRESSION (Favour, 2026-12-22: "make it tougher
+   as players play it, from easy to medium to hard" + Extreme
+   final tier per GDD). Tiers by row climbed (distance = row*4.3m):
+     EASY    rows   0-24   (   0-103 m)  score x1
+     MEDIUM  rows  25-59   ( 108-254 m)  score x1.5
+     HARD    rows  60-109  ( 258-469 m)  score x2, coins worth 2
+     EXTREME rows 110+     ( 473 m +  )  score x3, coins worth 2
+   Parameters interpolate smoothly between anchor rows
+   0 / 25 / 60 / 110 / 170, so it ramps gradually inside each
+   tier instead of spiking at the boundary. FAIRNESS GUARANTEE:
+   every row always has a guaranteed-path stone at most one lane
+   from the previous row's path stone, never with spikes, so a
+   reachable safe route always exists with tap jumps alone.
+   Boulders are telegraphed (shadow + warning) before they fall.
+   ============================================================ */
+const DIFF_TIERS=[
+  {name:'EASY',    row:0,   mult:1,   coinValue:1, sub:'Find your footing'},
+  {name:'MEDIUM',  row:25,  mult:1.5, coinValue:1, sub:'The mountain fights back!'},
+  {name:'HARD',    row:60,  mult:2,   coinValue:2, sub:'Hold on, little goat!'},
+  {name:'EXTREME', row:110, mult:3,   coinValue:2, sub:'Only legends climb here!'}
+];
+const DIFF_ANCHORS=[0,25,60,110,170];
+// parameter sets at each anchor row (interpolated between anchors)
+const DIFF_PARAMS=[
+ // EASY start        MEDIUM          HARD            EXTREME         EXTREME max (row170)
+ {side:0.80, spike:0.03, cracked:0.03, sinking:0.00, moving:0.00, stand:8.5, collapse:0.95,
+  boulderEvery:0,  boulderWarn:1.25, boulderSpeed:24, coin:0.34, heart:0.060, shield:0.050,
+  coinOnSpike:0.00, heightVar:0.70, laneChange:0.35, intensity:0.15},
+ {side:0.68, spike:0.12, cracked:0.14, sinking:0.08, moving:0.04, stand:7.0, collapse:0.85,
+  boulderEvery:12, boulderWarn:1.15, boulderSpeed:27, coin:0.30, heart:0.045, shield:0.045,
+  coinOnSpike:0.05, heightVar:1.00, laneChange:0.55, intensity:0.40},
+ {side:0.58, spike:0.20, cracked:0.26, sinking:0.16, moving:0.12, stand:5.2, collapse:0.70,
+  boulderEvery:9,  boulderWarn:1.00, boulderSpeed:31, coin:0.26, heart:0.030, shield:0.040,
+  coinOnSpike:0.15, heightVar:1.30, laneChange:0.70, intensity:0.65},
+ {side:0.48, spike:0.27, cracked:0.36, sinking:0.22, moving:0.18, stand:4.0, collapse:0.58,
+  boulderEvery:7,  boulderWarn:0.92, boulderSpeed:35, coin:0.22, heart:0.020, shield:0.030,
+  coinOnSpike:0.25, heightVar:1.55, laneChange:0.80, intensity:0.88},
+ {side:0.42, spike:0.32, cracked:0.42, sinking:0.26, moving:0.22, stand:3.4, collapse:0.50,
+  boulderEvery:6,  boulderWarn:0.88, boulderSpeed:38, coin:0.20, heart:0.015, shield:0.025,
+  coinOnSpike:0.30, heightVar:1.70, laneChange:0.85, intensity:1.00}
+];
+function tierForRow(row){
+  let t=0; DIFF_TIERS.forEach((d,i)=>{ if(row>=d.row) t=i; }); return t;
+}
+function diffParamsAt(row){
+  row=Math.max(0,row);
+  let i=0;
+  while(i<DIFF_ANCHORS.length-2&&row>=DIFF_ANCHORS[i+1]) i++;
+  const a=DIFF_ANCHORS[i], b=DIFF_ANCHORS[i+1];
+  const f=Math.max(0,Math.min(1,(row-a)/(b-a)));
+  const out={};
+  for(const k in DIFF_PARAMS[i])
+    out[k]=DIFF_PARAMS[i][k]+(DIFF_PARAMS[i+1][k]-DIFF_PARAMS[i][k])*f;
+  out.tier=tierForRow(row);
+  out.mult=DIFF_TIERS[out.tier].mult;
+  out.coinValue=DIFF_TIERS[out.tier].coinValue;
+  return out;
+}
+function diffIntensityAt(row){ return diffParamsAt(row).intensity; }
+// environment mood per tier: golden morning -> stormy dusk (lerped)
+const DIFF_MOOD=[
+  {fog:new THREE.Color(0xdfe7f0),fogNear:85,sun:3.1, sunCol:new THREE.Color(0xffdfae),hemi:0.85,expo:1.14},
+  {fog:new THREE.Color(0xe9dcc4),fogNear:78,sun:3.0, sunCol:new THREE.Color(0xffd9a0),hemi:0.80,expo:1.11},
+  {fog:new THREE.Color(0xdbb49c),fogNear:68,sun:2.85,sunCol:new THREE.Color(0xffc184),hemi:0.72,expo:1.07},
+  {fog:new THREE.Color(0xb99bb0),fogNear:58,sun:2.65,sunCol:new THREE.Color(0xffab7a),hemi:0.64,expo:1.02}
+];
+function applyDifficultyMood(row){
+  if(!scene||!renderer) return;
+  const t=tierForRow(row);
+  const next=DIFF_TIERS[t+1];
+  const f=next?Math.max(0,Math.min(1,(row-DIFF_TIERS[t].row)/(next.row-DIFF_TIERS[t].row))):1;
+  const A=DIFF_MOOD[t], B=DIFF_MOOD[Math.min(3,t+1)];
+  scene.fog.color.copy(A.fog).lerp(B.fog,f);
+  scene.fog.near=A.fogNear+(B.fogNear-A.fogNear)*f;
+  if(scene.userData.sun){
+    scene.userData.sun.intensity=A.sun+(B.sun-A.sun)*f;
+    scene.userData.sun.color.copy(A.sunCol).lerp(B.sunCol,f);
+  }
+  if(scene.userData.hemi) scene.userData.hemi.intensity=A.hemi+(B.hemi-A.hemi)*f;
+  renderer.toneMappingExposure=A.expo+(B.expo-A.expo)*f;
+}
+let tierBannerTimeout=null;
+function showTierBanner(tier){
+  const el=$('tier-banner'); if(!el) return;
+  el.className='show tier-'+tier;
+  el.querySelector('.tb-name').textContent=DIFF_TIERS[tier].name;
+  el.querySelector('.tb-sub').textContent=DIFF_TIERS[tier].sub+
+    '  Score x'+DIFF_TIERS[tier].mult;
+  clearTimeout(tierBannerTimeout);
+  tierBannerTimeout=setTimeout(()=>{ el.className=''; },2400);
+}
+function checkTierUp(){
+  if(!run) return;
+  const t=tierForRow(run.row);
+  if(t>run.tier){
+    run.tier=t; run.maxTier=Math.max(run.maxTier,t);
+    showTierBanner(t);
+    AudioSys.tierUp(t);
+    if(navigator.vibrate) navigator.vibrate([60,40,60]);
+    updateHUD();
+  }
+}
+
 function spawnPlatform(row,lane,opts){
   opts=opts||{};
   const k=keyOf(row,lane);
@@ -1398,11 +1545,17 @@ function spawnPlatform(row,lane,opts){
   const p={row,lane,x:LANES[lane+1],y,z:-row*ROW_GAP,mesh,
     state:'stable',timer:0,collapseAt:0,
     hazard:opts.hazard||null,pickup:opts.pickup||null,
+    type:opts.type||'normal',           // normal|cracked|sinking|moving
+    sink:0,movePhase:Math.random()*Math.PI*2,
+    moveSpeed:0.9+diffParamsAt(row).intensity*0.9,
     big:!!opts.big,seed:Math.random()*10};
   mesh.position.set(p.x,p.y,p.z);
   mesh.rotation.y=(row*0.7+lane*1.3)%Math.PI;
   const s=p.big?1.45:1; mesh.scale.set(s,1,s);
-  mesh.userData.cracks.visible=!!opts.cracked;
+  mesh.userData.cracks.visible=!!opts.cracked||p.type==='cracked';
+  if(mesh.userData.cracks.visible) mesh.userData.cracks.scale.set(0.8,1,0.8);
+  mesh.userData.sinkMark.visible=p.type==='sinking';
+  mesh.userData.moveMark.visible=p.type==='moving';
   mesh.userData.spikes.visible=p.hazard==='spikes';
   mesh.userData.coin.visible=p.pickup==='coin';
   mesh.userData.heart.visible=p.pickup==='heart';
@@ -1414,24 +1567,47 @@ function spawnPlatform(row,lane,opts){
 let guaranteedLane=0;
 function generateRow(row){
   if(row<=0) return;
-  // guaranteed reachable lane (moves at most one lane per row)
-  guaranteedLane=Math.max(-1,Math.min(1,guaranteedLane+((Math.random()*3)|0)-1));
-  const diff=Math.min(1,row/70);
+  const dp=diffParamsAt(row);
+  // guaranteed reachable lane: moves at most one lane per row, and
+  // changes lane more often as difficulty rises (route keeps moving)
+  if(Math.random()<dp.laneChange){
+    guaranteedLane=Math.max(-1,Math.min(1,
+      guaranteedLane+(Math.random()<0.5?-1:1)));
+  }
   for(let lane=-1;lane<=1;lane++){
     const isPath=lane===guaranteedLane;
-    if(!isPath&&Math.random()>0.62) continue;              // gaps make choices matter
-    let hazard=null,pickup=null;
-    if(row>6&&Math.random()<0.10+diff*0.13) hazard='spikes';
-    if(hazard&&isPath&&Math.random()<0.6) hazard=null;     // keep the route fair
-    const r=Math.random();
-    if(!hazard){
-      if(r<0.30) pickup='coin';
-      else if(r<0.345) pickup='heart';
-      else if(r<0.39) pickup='shield';
+    // path stone ALWAYS exists; side stones get rarer as it toughens
+    if(!isPath&&Math.random()>dp.side) continue;
+    // stone type (mutually exclusive roll, rates ramp with tier)
+    let type='normal';
+    const tr=Math.random();
+    if(tr<dp.cracked) type='cracked';
+    // sinking/moving stones are introduced at Medium, never on Easy
+    else if(row>=DIFF_TIERS[1].row&&tr<dp.cracked+dp.sinking) type='sinking';
+    else if(row>=DIFF_TIERS[1].row&&tr<dp.cracked+dp.sinking+dp.moving) type='moving';
+    // spikes: never on the guaranteed path (safe route always exists);
+    // clusters form on side stones in Hard/Extreme
+    let hazard=null;
+    if(!isPath&&row>6){
+      let spikeP=dp.spike;
+      const below=platforms.get(keyOf(row-1,lane));
+      if(below&&below.hazard==='spikes') spikeP+=dp.tier>=2?0.18:0.06;
+      if(Math.random()<spikeP) hazard='spikes';
     }
-    spawnPlatform(row,lane,{hazard,pickup});
+    let pickup=null;
+    const r=Math.random();
+    if(hazard){
+      // risky coins on spike stones at higher tiers (risk = reward)
+      if(Math.random()<dp.coinOnSpike) pickup='coin';
+    }else if(r<dp.coin) pickup='coin';
+    else if(r<dp.coin+dp.heart) pickup='heart';
+    else if(r<dp.coin+dp.heart+dp.shield) pickup='shield';
+    spawnPlatform(row,lane,{hazard,pickup,type,
+      yOff:(Math.random()-0.5)*dp.heightVar});
   }
-  if(!platforms.has(keyOf(row,guaranteedLane))) spawnPlatform(row,guaranteedLane,{});
+  // belt and braces: the safe path stone must exist and be spike-free
+  if(!platforms.has(keyOf(row,guaranteedLane)))
+    spawnPlatform(row,guaranteedLane,{});
 }
 function generateAhead(){
   const target=run.row+11;
@@ -1445,8 +1621,9 @@ function generateAhead(){
 /* ---------------- run state ---------------- */
 function newRun(){
   return {row:0,lane:0,genRow:1,hearts:2,shield:false,coins:0,jumps:0,
-    score:0,time:0,anim:null,buffered:null,current:null,standTimer:0,
-    standLimit:7,boulderTimer:11,over:false,saved:false,msgCd:0};
+    score:0,scoreFloat:0,time:0,anim:null,buffered:null,current:null,standTimer:0,
+    standLimit:8.5,boulderTimer:6,tier:0,maxTier:0,
+    over:false,saved:false,msgCd:0};
 }
 function resetRun(){
   cancelCharge();
@@ -1472,9 +1649,16 @@ function resetRun(){
   goat.position.set(0,0,0); goat.rotation.set(0,0,0); goat.scale.set(1.12,1.12,1.12);
   goat.visible=true;
   generateAhead(); updateHUD(); refreshHighlights();
+  applyDifficultyMood(0);            // back to golden-morning Easy
+  const tb=$('tier-banner'); if(tb) tb.className='';
   snapCamera();
 }
-function standLimitFor(row){ return Math.max(3.4, 7.5-row*0.045); }
+function standLimitFor(row,type){
+  // base stand time ramps 8.5s (Easy) -> 3.4s (Extreme max);
+  // cracked/sinking/moving stones give you less time still
+  const mul=type==='cracked'?0.58:type==='sinking'?0.72:type==='moving'?0.85:1;
+  return Math.max(2.0,diffParamsAt(row).stand*mul);
+}
 
 /* ---------------- five commands on the platform graph ---------------- */
 function platformAt(row,lane){
@@ -1552,7 +1736,7 @@ function doCommand(cmd,steps){
     refreshHighlights(); return;
   }
   const from=run.current;
-  const toPos=dest?new THREE.Vector3(dest.x,dest.y,dest.z)
+  const toPos=dest?dest.mesh.position.clone()
                   :emptyTargetFor(cmd,steps);
   run.anim={phase:'crouch',t:0,dur:0.13,from,dest:dest||null,
     failFall:!dest,steps,
@@ -1612,7 +1796,7 @@ function updateCharge(){
     level===1?'SHORT JUMP':(dest?'LONG JUMP!':'LONG JUMP — NO STONE!');
   // destination preview ring (gold on stone, red in empty air)
   if(chargeRing){
-    const pos=dest?new THREE.Vector3(dest.x,dest.y,dest.z)
+    const pos=dest?dest.mesh.position.clone()
                   :emptyTargetFor(charge.cmd,level);
     chargeRing.position.set(pos.x,pos.y+0.09,pos.z);
     chargeRing.material.color.set(dest?0xffd95e:0xff2e2e);
@@ -1643,22 +1827,30 @@ function cancelCharge(){
 }
 function landOn(dest){
   const prev=run.current;
+  const rowDelta=Math.max(0,dest.row-run.row);
   run.current=dest; run.row=dest.row; run.lane=dest.lane; run.jumps++;
-  run.standTimer=0; run.standLimit=standLimitFor(dest.row);
-  goat.position.set(dest.x,dest.y,dest.z);
+  run.standTimer=0; run.standLimit=standLimitFor(dest.row,dest.type);
+  dest.sink=0;
+  // score pays more the tougher it gets (multiplier by tier)
+  run.scoreFloat+=rowDelta*10*diffParamsAt(dest.row).mult;
+  run.score=Math.floor(run.scoreFloat);
+  goat.position.copy(dest.mesh.position);
   goat.rotation.set(0,0,0);   // land facing front, every command available
   AudioSys.land();
   spawnBurst(dest.x,dest.y+0.14,dest.z,0xcdbb9c,16,1.7,0.65,2.2,0.45);   // landing dust
   spawnBurst(dest.x,dest.y+0.1,dest.z,0x8a7962,7,2.3,0.8,5.5,0.8);       // grit
   camDip=1; camShake=Math.max(camShake,0.35);
   if(prev&&prev!==dest&&prev.state==='stable'){
-    prev.state='cracking'; prev.timer=0; prev.collapseAt=0.85;
+    prev.state='cracking'; prev.timer=0;
+    prev.collapseAt=diffParamsAt(dest.row).collapse;   // faster collapse higher up
     prev.mesh.userData.cracks.visible=true;
   }
   if(dest.pickup==='coin'){
     dest.pickup=null; dest.mesh.userData.coin.visible=false;
-    run.coins++; coinBalance++; store.set('coins',coinBalance);
-    AudioSys.coin(); showMsg('+1 coin',700);
+    const cv=diffParamsAt(dest.row).coinValue;   // Hard/Extreme coins worth 2
+    run.coins+=cv; coinBalance+=cv; store.set('coins',coinBalance);
+    run.scoreFloat+=25*diffParamsAt(dest.row).mult;
+    AudioSys.coin(); showMsg('+'+cv+' coin'+(cv>1?'s':''),700);
     spawnBurst(dest.x,dest.y+1.0,dest.z,0xffd95e,22,1.9,0.8,1.2,0.9);  // coin sparkle
   }else if(dest.pickup==='heart'){
     dest.pickup=null; dest.mesh.userData.heart.visible=false;
@@ -1674,7 +1866,9 @@ function landOn(dest){
   if(dest.hazard==='spikes'&&!dest.hazardDone){
     dest.hazardDone=true; damage('Spikes!');
   }
-  if([10,25,50,100,200].includes(dest.row)) showMsg(dest.row+' stones climbed!',1500);
+  if([10,50,100,200].includes(dest.row)) showMsg(dest.row+' stones climbed!',1500);
+  checkTierUp();                       // banner + cue + HUD on tier change
+  applyDifficultyMood(dest.row);       // sky/fog darken as it toughens
   generateAhead(); updateHUD();
 }
 function damage(why){
@@ -1704,12 +1898,13 @@ function gameOver(kind){
 function showGameOver(kind){
   if(gameState!=='playing') return;
   gameState='gameover';
-  run.score=Math.floor(run.row*10+run.coins*25+run.time*2);
+  run.score=Math.floor(run.scoreFloat);
   const dist=Math.round(run.row*ROW_GAP);
   if(!run.saved){
     run.saved=true;
     if(run.score>bestScore){ bestScore=run.score; store.set('best',bestScore); }
     bestRuns.push({score:run.score,distance:dist,coins:run.coins,
+      tier:DIFF_TIERS[run.maxTier].name,
       date:new Date().toISOString().slice(0,10)});
     bestRuns.sort((a,b)=>b.score-a.score); bestRuns=bestRuns.slice(0,10);
     store.set('runs',bestRuns);
@@ -1722,6 +1917,8 @@ function showGameOver(kind){
   document.getElementById('go-distance').textContent=dist+' m';
   document.getElementById('go-coins').textContent=run.coins;
   document.getElementById('go-best').textContent=bestScore;
+  document.getElementById('go-tier').textContent=DIFF_TIERS[run.maxTier].name;
+  document.getElementById('go-jumps').textContent=run.jumps;
   showScreen('gameover-screen');
   document.getElementById('hud').classList.remove('active');
   updateMenuBest();
@@ -1731,7 +1928,9 @@ function showGameOver(kind){
 /* ---------------- falling boulders (telegraphed hazard) ---------------- */
 const boulders=[];
 function spawnBoulder(){
-  if(!run||!run.current||run.row<8) return;
+  // no boulders on Easy; they begin at Medium (row 25) and speed up
+  if(!run||!run.current||run.row<DIFF_TIERS[1].row) return;
+  const dp=diffParamsAt(run.row);
   const target=run.current;
   const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(0.85,0),MATS.rock);
   mesh.castShadow=true;
@@ -1741,19 +1940,24 @@ function spawnBoulder(){
     new THREE.MeshBasicMaterial({color:0x1a0d00,transparent:true,opacity:0.18}));
   shadow.rotation.x=-Math.PI/2; shadow.position.set(target.x,target.y+0.05,target.z);
   scene.add(shadow);
-  boulders.push({mesh,shadow,target,t:0,phase:'warn'});
+  boulders.push({mesh,shadow,target,t:0,phase:'warn',warn:dp.boulderWarn,speed:dp.boulderSpeed});
   showMsg('Boulder above!',1000); AudioSys.crack();
 }
 function updateBoulders(dt){
   for(let i=boulders.length-1;i>=0;i--){
     const b=boulders[i]; b.t+=dt;
     if(b.phase==='warn'){
-      b.shadow.material.opacity=0.2+0.55*Math.min(1,b.t/1.05)+0.12*Math.sin(b.t*18);
-      const s=0.5+0.5*Math.min(1,b.t/1.05); b.shadow.scale.set(s,s,s);
-      b.mesh.position.y=b.target.y+17-Math.max(0,b.t-0.55)*4;
-      if(b.t>=1.05){ b.phase='fall'; b.t=0; }
+      // telegraph: growing shadow + warning time shrinks with tier
+      // (1.15s Medium -> 0.88s Extreme max), always fair to escape
+      const tp=b.target.mesh.position;
+      b.mesh.position.x=tp.x; b.shadow.position.x=tp.x;
+      b.shadow.position.y=tp.y+0.05; b.shadow.position.z=tp.z;
+      b.shadow.material.opacity=0.2+0.55*Math.min(1,b.t/b.warn)+0.12*Math.sin(b.t*18);
+      const s=0.5+0.5*Math.min(1,b.t/b.warn); b.shadow.scale.set(s,s,s);
+      b.mesh.position.y=b.target.y+17-Math.max(0,b.t-b.warn*0.5)*4;
+      if(b.t>=b.warn){ b.phase='fall'; b.t=0; }
     }else if(b.phase==='fall'){
-      b.mesh.position.y-=dt*30; b.mesh.rotation.x+=dt*4;
+      b.mesh.position.y-=dt*b.speed; b.mesh.rotation.x+=dt*4;
       if(b.mesh.position.y<=b.target.y+0.8){
         b.phase='rest'; b.t=0; AudioSys.collapse();
         spawnBurst(b.target.x,b.target.y+0.3,b.target.z,0xbfae92,26,2.8,0.95,3.4,0.9);
@@ -1973,6 +2177,19 @@ function updatePlatforms(dt,t){
       const cs=0.45+cp*0.75; u.cracks.scale.set(cs,1,cs);           // cracks grow
     }
     if(u.ring.material.opacity>0) u.ring.material.opacity=0.42+0.32*Math.sin(t*5);
+    if(u.sinkMark.visible) u.sinkMark.position.y=0.75+Math.sin(t*3.2+p.seed)*0.12;
+    if(u.moveMark.visible) u.moveMark.position.x=Math.sin(t*2.4+p.seed)*0.18;
+    // moving stones sway side to side (goat rides them, see tick)
+    if(p.type==='moving'&&p.state==='stable'){
+      p.mesh.position.x=p.x+Math.sin(t*p.moveSpeed+p.movePhase)*0.55;
+      p.mesh.position.y=p.y+Math.sin(t*p.moveSpeed*1.4+p.movePhase)*0.12;
+    }
+    // sinking stones sink while the goat stands on them
+    if(p.type==='sinking'&&p.state==='stable'&&run&&p===run.current&&!run.anim){
+      p.sink+=dt*(0.14+diffParamsAt(p.row).intensity*0.16);
+      p.mesh.position.y=p.y-p.sink;
+      p.mesh.position.x=p.x+Math.sin(t*30+p.seed)*0.015;
+    }
     MATS.spike.emissiveIntensity=0.3+0.35*Math.max(0,Math.sin(t*3.4));
     if(p.state==='cracking'){
       p.timer+=dt;
@@ -2033,12 +2250,15 @@ function tick(){
   const t=clock.elapsedTime;
   if(gameState==='playing'&&run){
     run.time+=dt;
+    // goat rides moving/sinking stones (faces front throughout)
+    if(!run.over&&!run.anim&&run.current&&run.current.state==='stable')
+      goat.position.copy(run.current.mesh.position);
     if(!run.over){
       // standing too long: your stone gives way
       if(!run.anim&&run.current&&run.current.state==='stable'){
         run.standTimer+=dt;
         const left=run.standLimit-run.standTimer;
-        if(left<1.7){
+        if(left<Math.min(1.7,run.standLimit*0.4)){
           run.current.mesh.userData.cracks.visible=true;
           run.current.mesh.position.x=run.current.x+Math.sin(t*44)*0.03;
           if(run.msgCd<=0){ showMsg('The stone is cracking!',900); AudioSys.crack(); run.msgCd=2.2; }
@@ -2049,9 +2269,13 @@ function tick(){
       }
       run.msgCd-=dt;
       run.boulderTimer-=dt;
-      if(run.boulderTimer<=0){ spawnBoulder();
-        run.boulderTimer=Math.max(6.5,13-run.row*0.05)+Math.random()*4; }
-      run.score=Math.floor(run.row*10+run.coins*25+run.time*2);
+      if(run.boulderTimer<=0){
+        spawnBoulder();
+        const every=diffParamsAt(run.row).boulderEvery;
+        run.boulderTimer=every>0?every*(0.85+Math.random()*0.5):4;
+      }
+      run.scoreFloat+=dt*2*diffParamsAt(run.row).mult;  // survival pays by tier
+      run.score=Math.floor(run.scoreFloat);
       document.getElementById('hud-score').textContent=run.score;
       document.getElementById('hud-distance').textContent=Math.round(run.row*ROW_GAP)+' m';
     }
@@ -2070,6 +2294,13 @@ function tick(){
   renderer.render(scene,camera);
 }
 
+/* Test hook for headless verification of difficulty progression */
+window.GOAT={get run(){return run;},get state(){return gameState;},
+  DIFF_TIERS,DIFF_PARAMS,DIFF_ANCHORS,tierForRow,diffParamsAt,
+  diffIntensityAt,standLimitFor,generateRow,platforms,keyOf,spawnPlatform,
+  landOn,checkTierUp,showTierBanner,applyDifficultyMood,gameOver,updateHUD,
+  get guaranteedLane(){return guaranteedLane;}};
+
 /* ---------------- HUD + screens ---------------- */
 const $=id=>document.getElementById(id);
 let msgTimeout=null;
@@ -2080,6 +2311,11 @@ function showMsg(text,ms){
 }
 function updateHUD(){
   if(!run) return;
+  const dp=diffParamsAt(run.row), tier=DIFF_TIERS[dp.tier];
+  const chip=$('hud-diff');
+  chip.className='hud-box tier-'+dp.tier;
+  chip.innerHTML=tier.name+'<small>SCORE x'+tier.mult+
+    (tier.coinValue>1?' &bull; COINS x2':'')+'</small>';
   $('hud-score').textContent=run.score;
   $('hud-distance').textContent=Math.round(run.row*ROW_GAP)+' m';
   $('hud-coins').innerHTML='&#129689; '+run.coins;
@@ -2164,7 +2400,7 @@ function startGame(){
   showScreen(null);
   $('hud').classList.add('active');
   refreshHighlights();
-  showMsg('Jump to the next stone!',1600);
+  showMsg('EASY — Jump to the next stone!',1800);
 }
 function toMenu(){
   gameState='menu'; resetRun(); updateMenuBest();
@@ -2232,7 +2468,7 @@ function renderLeaderboard(){
   }
   bestRuns.forEach((r,i)=>{
     const row=document.createElement('div'); row.className='lb-row';
-    row.innerHTML='<span>#'+(i+1)+' &nbsp;'+r.score+' pts</span><span>'+r.distance+' m &nbsp;•&nbsp; 🪙 '+r.coins+'</span>';
+    row.innerHTML='<span>#'+(i+1)+' &nbsp;'+r.score+' pts</span><span>'+r.distance+' m'+(r.tier?' &nbsp;•&nbsp; '+r.tier:'')+' &nbsp;•&nbsp; 🪙 '+r.coins+'</span>';
     list.appendChild(row);
   });
 }
