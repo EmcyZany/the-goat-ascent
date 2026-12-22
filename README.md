@@ -149,3 +149,27 @@ Point it at the new file. Nothing else changes.
   (index.html + assets/intro-final.mp4 480p + menu-bg.jpg +
   three.min.js + README, no base64 hack) for browser upload to
   EmcyZany/the-goat-ascent, then https://emcyzany.github.io/the-goat-ascent/
+
+## Auto-landscape + perfect-fit intro (2026-12-22, Favour)
+"Can we make the game to auto switch to landscape?" + perfect fit for
+Tecno Spark 10 Pro (1080x2460, 20.5:9) / Spark 2 (720x1440, 18:9),
+smaller video for phone loading. Three layers:
+1. Real orientation lock: first tap-for-sound / Skip / Start on touch
+   devices requests fullscreen + screen.orientation.lock('landscape')
+   where supported (Android Chrome). Once per session, silent failure,
+   laptops never forced fullscreen.
+2. PWA manifest (manifest.webmanifest, orientation landscape, display
+   fullscreen, 192/512 icons from menu art): Add to Home Screen opens
+   fullscreen landscape.
+3. Auto-rotate fallback: portrait touch device -> whole #stage
+   CSS-rotated 90deg, game displays landscape filling the screen,
+   playable sideways; swipe axes remapped to stage axes; turning the
+   phone to real landscape removes the transform seamlessly. Portrait
+   no longer auto-pauses (visibility-hidden still pauses). This covers
+   iOS Safari, which has no web orientation lock/fullscreen for pages.
+Intro fit: 16:9 film object-fit contain = fully visible, never cropped
+or stretched, centred with blurred/darkened menu-art backdrop filling
+ultrawide side bars; SKIP / TAP FOR SOUND / HUD / touch pad respect
+safe-area insets (notch/punch-hole).
+Smaller encodes (faststart, narration loudness ~-17.3 LUFS unchanged):
+720p 18.6MB -> 11.6MB (Vercel), 480p 8.8MB -> 6.6MB (GitHub/phone).
