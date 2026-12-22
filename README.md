@@ -1,0 +1,131 @@
+# THE GOAT ASCENT — first playable web build
+
+Built 2026-12-22 from Favour's GDD v1.0 + her direction: Scene 7 startup
+video with Skip, Shadow Fight-style menu, then gameplay continuing exactly
+where Scene 7 ended (goat on cracked platform, gold flag behind-left,
+route of separated stones ahead).
+
+## Run it
+Serve this folder over HTTP (video + modules need a server, not file://):
+
+    cd ~/workspace/the-goat-ascent/game
+    python3 -m http.server 8000
+    # open http://localhost:8000
+
+Any static host works (GitHub Pages, Vercel, Netlify). Total size ~2.3MB
+excluding preview screenshots.
+
+## Flow
+Open -> Scene 7 intro video plays AUTOMATICALLY (SKIP always visible).
+Browsers block autoplay with sound, so if unmuted autoplay is refused the
+video autoplays muted with a small "TAP FOR SOUND" chip; first tap unmutes
+(it never skips). Then main menu (START GAME / GOAT SHOP / LEADERBOARD /
+SETTINGS) -> gameplay.
+
+Landscape-first on mobile and laptop: UI scales with the viewport
+(clamp/vmin) across laptop sizes and mobile landscape; portrait phones
+get a "Rotate your device" overlay with gameplay auto-paused behind it,
+and Start tries fullscreen + landscape orientation lock on touch devices
+where the browser supports it.
+
+Music (all generated WebAudio, no assets): calm triumphant menu loop
+(slow sunrise chords + arpeggio) and a separate faster, driving gameplay
+loop (pulsing bass, percussion, minor arpeggio, intensifies with
+distance). They crossfade on menu <-> gameplay and respect the music
+volume slider. Pause suspends gameplay music; resume restarts it.
+
+## Swapping in the full narrated startup video
+When Meecoin_Game.mp4 is added (e.g. via GitHub), change ONE line at the
+top of the script in index.html:
+
+    const INTRO_VIDEO_SRC = 'assets/intro-scene7.mp4';
+
+Point it at the new file. Nothing else changes.
+
+## Controls
+- The goat ALWAYS faces front (up the mountain, back to camera). Jump
+  direction never turns him, so every command is always available
+  relative to front after every landing. (Fixed 2026-12-22: he used to
+  stay facing left after a left jump and get stuck.)
+- Hold-to-charge jump distance (Favour, 2026-12-22): TAP a command =
+  SHORT jump (1 step); HOLD it (~0.32s+) = LONG jump (2 steps, skips a
+  stone). Release to jump. While holding, the goat crouches, a charge
+  meter fills, and a preview ring shows the landing stone: gold = safe
+  stone, red in empty air = NO stone there. A long jump with no stone at
+  the charged distance still commits and the goat falls (game over).
+  A short tap toward no stone only stumbles.
+  - LEFT / RIGHT: 1 lane vs 2 lanes on the next row. Example: on the left
+    lane with a stone in the middle and a coin on the right, long-press
+    RIGHT to skip the middle stone and land on the coin. Long LEFT/RIGHT
+    from the centre lane overshoots the 3-lane route and falls.
+  - MIDDLE: 1 row forward vs 2 rows, same lane.
+  - UP / DOWN: nearest higher/lower stone vs a farther higher/lower
+    stone beyond it.
+- Desktop: hold/release Arrow keys / WASD = left / right / up (higher) /
+  down (lower); SPACE, Enter or M = middle (forward); Esc = pause
+  (pause/portrait overlay cancels any charge).
+- Mobile: hold/release the on-screen direction pad; tap screen = middle
+  short, long-press screen = middle long; swipe = short jump that way.
+- Gold rings mark stones you can jump to with a short tap.
+
+## Gameplay in this slice
+- 3-lane procedural platform graph, endless generation + recycling/pooling.
+- Real jump arcs (crouch, air pose, landing squash), never teleporting.
+- Stones crack and collapse after you leave them; standing too long on
+  one stone also cracks it. Falling = game over.
+- 2 hearts (max 3), shield pickup blocks one hit, coins, heart pickups.
+- Hazards: spike stones and telegraphed falling boulders.
+- HUD: score, distance, hearts, coins, pause. Game over: score, distance,
+  coins, personal best, Play Again / Shop / Menu.
+- Shop: 6 cosmetic goats (Classic, Super, Royal, Space, Ninja, Football)
+  bought with coins, equipped look applies in game. Local leaderboard of
+  best runs. Settings: music/SFX volume, graphics quality, replay intro.
+- All sound is generated with WebAudio (no audio assets). Coins, best,
+  runs, costumes and settings persist in localStorage.
+- No wallet needed to play; coins are in-game currency only.
+
+## Honest limitations / deviations
+- Three.js r160 is vendored locally in assets/ instead of loaded from a
+  CDN, so the game runs offline and from GitHub Pages with no external
+  dependency. (Deviation flagged per Favour's authority rule.)
+- The gameplay goat is built from primitives approximating the locked
+  design (golden horns, goggles, jacket, M backpack, cargo pants,
+  sneakers). It will not match the cinematic model until a rigged .glb
+  is supplied/built.
+- Leaderboard is local-only; global Mee leaderboard needs Mee specs/API.
+- One environment (summit above clouds) in this slice; snow/volcanic/
+  night environments, achievements screen and keyboard remapping are
+  later phases per the GDD build order.
+- Deployed with Favour's approval to https://the-goat-ascent.vercel.app
+  (Vercel project `the-goat-ascent`). GitHub backup still to come.
+- TODO next art pass (Favour, 2026-12-22): correct the art to match the
+  cinematic video look — realistic stylized rock platforms, clouds,
+  lighting and goat quality. Landscape/autoplay/music came first.
+
+## Art pass (2026-12-22, Favour: "give it a good art... more animated")
+- Goat rebuilt to the character sheet: chibi proportions, huge segmented
+  golden horns, goggles with strap/buckle, ears with pink inner, goatee,
+  black/white/gold jacket with piping/pockets/straps, hero M backpack
+  (canvas-textured back panel, rolled mat with spiral caps, side pockets),
+  fingerless gloves with fingers, cargo pants with gold piping, chunky
+  white/black/gold sneakers, fluffy tail. Shop costume colours still apply.
+- Animation: breathing/weight-shift idle with ear twitches, tail wag,
+  head look-arounds and backpack lag; charge crouch with arm swing-back
+  and full-charge tremble; jump stretch, arm reach, leg scissor/kick;
+  landing squash with dust/grit particles, camera dip; stumble windmill;
+  fall flail; coin/heart/shield sparkle bursts; platform crack growth +
+  collapse debris; boulder impact dust; ambient dust motes; drifting
+  cloud sea; waving flag; swaying trees/grass; scrolling waterfalls;
+  subtle FOV kick on long jumps. Movement timing she liked is unchanged.
+- Environment: procedural canvas textures (rock strata, stone-slab tops
+  with moss edges, fur, backpack, coin M face), irregular displaced rock
+  slabs, layered textured mountain ranges with snow caps, floating
+  islands, warm two-layer cloud sea, sun glow, ACES tone mapping, soft
+  shadows, CSS vignette. No external assets; Three.js vendored.
+- Performance: shared geometries/materials/textures, pooled particles
+  (700 cap, quality-scaled), capped pixel ratio, 1024 shadow map.
+  Headless SwiftShader (software rendering) runs ~1-2 fps even on the
+  pre-art build, so frame rate there is not representative; draw calls
+  ~1.3-1.5k in the opening view. Real-device check still recommended.
+- Remaining gap vs cinematic: primitive-built goat/environment, not a
+  rigged .glb model. That is the next quality jump if Favour wants it.
