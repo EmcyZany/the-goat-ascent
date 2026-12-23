@@ -241,3 +241,28 @@ input events): 25/25 — music 20%->element 0.0946 instantly with Settings
 open, 0->0, 100->0.9; SFX gain 0/50/100% -> 0/0.341/0.9; gameplay gain
 at 35% -> 0.115; pause-preview at 10% -> 0.0199; reload restores
 10%/42% sliders and volume; zero console errors.
+
+## Fullscreen option (2026-12-23, Favour)
+"Can we add a full screen option on the main menu?" Added a gold/dark
+FULLSCREEN toggle (expand icon + label) at the top-right corner of the
+main menu, safe-area aware, clear of START GAME and the
+Shop/Leaderboard/Settings row on Spark landscape, desktop and the
+portrait auto-rotated stage. The same toggle (one shared handler/state)
+also sits in Pause and Settings. Tap enters fullscreen on the game
+document + orientation.lock('landscape') on coarse-pointer touch
+devices where supported; tap again (EXIT FULLSCREEN, compress icon)
+exits + unlocks. Labels sync from the real fullscreen state on
+fullscreenchange/webkitfullscreenchange, including Esc/system/back
+exits, and renderer/orientation resize on every change. Respect rule:
+leaving fullscreen manually (toggle, Esc, system gesture) opts out for
+the session, so the automatic lock on Skip/Start never re-forces it;
+tapping FULLSCREEN again clears the opt-out. Auto-lock now also
+requires a coarse pointer, so touchscreen laptops are never forced.
+Browsers without the Fullscreen API (iOS Safari on iPhone) show a hint
+("Use Add to Home Screen to play fullscreen") instead of an error and
+never block the menu. Verified headless Chromium (mocked fullscreen
+API + simulated iOS): 21/23 first run (desktop auto-forced via
+maxTouchPoints, fixed with the coarse-pointer guard), desktop re-run
+3/3; menu/pause/settings toggles sync, manual exit not re-forced by
+Start, external enter/exit sync, iOS hint + Start still works, zero
+console errors; screenshots preview-fullscreen-*.png.

@@ -66,6 +66,16 @@
   .menu-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
   .menu-btn{background:rgba(12,16,34,.72);color:#fff;border:2px solid rgba(245,197,66,.65);border-radius:12px;padding:clamp(8px,1.8vmin,14px) clamp(14px,3.4vmin,28px);font-size:clamp(12px,2.2vmin,16px);font-weight:800;letter-spacing:1.5px;cursor:pointer;backdrop-filter:blur(5px);transition:all .15s}
   .menu-btn:hover{background:rgba(245,197,66,.9);color:#1d1403}
+  /* Fullscreen toggle (Favour, 2026-12-23): gold/dark Shadow Fight style.
+     Menu placement is the top-right corner (safe-area aware) so it stays
+     clear of START GAME and the Shop/Leaderboard/Settings row. */
+  .fs-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:rgba(12,16,34,.72);color:#ffe9a8;border:2px solid rgba(245,197,66,.75);border-radius:12px;padding:clamp(8px,1.8vmin,13px) clamp(13px,3vmin,22px);font-size:clamp(12px,2.1vmin,15px);font-weight:800;letter-spacing:1.5px;cursor:pointer;backdrop-filter:blur(5px);transition:all .15s}
+  .fs-btn:hover{background:rgba(245,197,66,.92);color:#1d1403}
+  .fs-btn svg{width:1.15em;height:1.15em;flex:none}
+  #menu-fullscreen-btn{position:absolute;z-index:6;top:max(clamp(12px,2.6vmin,22px),env(safe-area-inset-top));right:max(clamp(12px,2.6vmin,22px),env(safe-area-inset-right))}
+  #fs-hint{position:fixed;left:50%;bottom:max(clamp(18px,4vmin,34px),env(safe-area-inset-bottom));transform:translate(-50%,16px);z-index:96;max-width:min(520px,88vw);text-align:center;background:rgba(10,14,28,.88);color:#ffe9a8;border:2px solid rgba(245,197,66,.8);border-radius:14px;padding:12px 18px;font-size:clamp(13px,2.2vmin,16px);font-weight:700;line-height:1.35;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s}
+  #fs-hint.show{opacity:1;transform:translate(-50%,0)}
+  body.auto-rotated #fs-hint{max-width:min(520px,88dvh)}
   #music-hint{position:absolute;left:max(clamp(14px,3vmin,24px),env(safe-area-inset-left));bottom:max(clamp(14px,3vmin,24px),env(safe-area-inset-bottom));z-index:5;display:none;align-items:center;gap:8px;background:rgba(10,14,28,.6);color:#ffe9a8;border:2px solid rgba(245,197,66,.8);border-radius:999px;padding:clamp(7px,1.5vmin,11px) clamp(14px,2.6vmin,20px);font-size:clamp(12px,2vmin,15px);font-weight:800;letter-spacing:1px;cursor:pointer;backdrop-filter:blur(4px);animation:pulse 1.8s infinite}
   .menu-best{font-size:clamp(12px,2vmin,16px);font-weight:700;text-shadow:0 2px 8px #000;color:#ffe9a8}
   .mee-brand{font-size:clamp(10px,1.7vmin,12px);letter-spacing:3px;opacity:.85;text-shadow:0 2px 8px #000}
@@ -197,6 +207,7 @@
     <div class="menu-tag">The mountain is collapsing. Jump. Climb. Survive.</div>
   </div>
   <button id="music-hint" aria-label="Tap for menu music">&#128263; TAP FOR MUSIC</button>
+  <button class="fs-btn" id="menu-fullscreen-btn" data-fs-toggle aria-pressed="false" aria-label="Enter fullscreen"></button>
   <div class="menu-bottom">
     <button id="start-btn">START GAME</button>
     <div class="menu-row">
@@ -239,6 +250,7 @@
     <div class="setting-row"><label>Graphics quality</label>
       <select id="quality-sel"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low (fastest)</option></select>
     </div>
+    <button class="wide-btn fs-btn" data-fs-toggle aria-pressed="false" aria-label="Enter fullscreen"></button>
     <button class="wide-btn" id="replay-intro-btn">&#9654; REPLAY INTRO VIDEO</button>
     <button class="panel-close" data-close="settings-screen">BACK</button>
   </div>
@@ -277,6 +289,7 @@
     <p class="sub">The mountain waits. Briefly.</p>
     <div class="btn-col">
       <button class="big-btn" id="resume-btn">RESUME</button>
+      <button class="ghost-btn fs-btn" data-fs-toggle aria-pressed="false" aria-label="Enter fullscreen"></button>
       <button class="ghost-btn" id="pause-settings-btn">SETTINGS</button>
       <button class="ghost-btn" id="restart-btn">RESTART RUN</button>
       <button class="ghost-btn" id="pause-menu-btn">MAIN MENU</button>
@@ -305,6 +318,7 @@
   </div>
 </section>
 
+<div id="fs-hint" role="status" aria-live="polite"></div>
 <div id="turn-hint">&#128260; Turn phone sideways for landscape</div>
 
 <!-- Three.js r160 vendored locally (instead of CDN) so the game also runs
@@ -2623,6 +2637,96 @@ addEventListener('keydown',()=>AudioSys.unlock());
       Real landscape removes the transform seamlessly. Portrait no
       longer auto-pauses. */
 let autoRotated=false, lockTried=false;
+/* Fullscreen toggle (Favour, 2026-12-23): one shared handler/state for
+   the menu corner button, Pause and Settings. Button labels always sync
+   from the REAL fullscreen state (fullscreenchange), including Esc /
+   system / back-gesture exits, so they never lie.
+   Respect rule: leaving fullscreen by any manual route (toggle, Esc,
+   system gesture) sets fsOptedOut for the session, so the automatic
+   lock on Skip/Start never immediately re-forces it. Tapping the
+   FULLSCREEN button again clears the opt-out. If the player never
+   opted out, the one automatic attempt still happens as before. */
+let fsOptedOut=false, fsWasActive=false, fsHintTimer=null;
+const FS_ICON_EXPAND='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const FS_ICON_EXIT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+function fsElement(){ return document.fullscreenElement||document.webkitFullscreenElement||null; }
+function fsSupported(){
+  const el=document.documentElement;
+  return !!(document.fullscreenEnabled||document.webkitFullscreenEnabled||
+            el.requestFullscreen||el.webkitRequestFullscreen);
+}
+function syncFullscreenButtons(){
+  const on=!!fsElement();
+  document.querySelectorAll('[data-fs-toggle]').forEach(b=>{
+    b.innerHTML=(on?FS_ICON_EXIT:FS_ICON_EXPAND)+
+      '<span>'+(on?'EXIT FULLSCREEN':'FULLSCREEN')+'</span>';
+    b.setAttribute('aria-pressed',on?'true':'false');
+    b.setAttribute('aria-label',on?'Exit fullscreen':'Enter fullscreen');
+    b.title=on?'Exit fullscreen':'Enter fullscreen';
+  });
+}
+function showFsHint(msg){
+  const h=$('fs-hint'); if(!h) return;
+  h.textContent=msg; h.classList.add('show');
+  clearTimeout(fsHintTimer);
+  fsHintTimer=setTimeout(()=>h.classList.remove('show'),4200);
+}
+function isCoarsePointer(){ return matchMedia('(pointer:coarse)').matches; }
+function lockOrientationLandscape(){
+  try{
+    if(isCoarsePointer()&&screen.orientation&&screen.orientation.lock)
+      screen.orientation.lock('landscape').catch(()=>{});
+  }catch(e){}
+}
+function requestGameFullscreen(manual){
+  if(fsElement()){ syncFullscreenButtons(); return Promise.resolve(true); }
+  if(!fsSupported()){
+    if(manual) showFsHint('Fullscreen is not available in this browser. '+
+      'Use Add to Home Screen to play fullscreen.');
+    return Promise.resolve(false);
+  }
+  const el=document.documentElement;
+  const req=el.requestFullscreen||el.webkitRequestFullscreen;
+  let p;
+  try{ p=req.call(el,{navigationUI:'hide'}); }
+  catch(e){ try{ p=req.call(el); }catch(e2){ p=null; } }
+  const done=ok=>{ if(ok) lockOrientationLandscape();
+    syncFullscreenButtons(); return ok; };
+  if(p&&p.then) return p.then(()=>done(true)).catch(()=>{
+    if(manual) showFsHint('Fullscreen could not start here. '+
+      'Use Add to Home Screen to play fullscreen.');
+    return done(false);
+  });
+  // Legacy webkit: no promise; state arrives via fullscreenchange.
+  setTimeout(()=>done(!!fsElement()),60);
+  return Promise.resolve(true);
+}
+function exitGameFullscreen(){
+  try{ if(screen.orientation&&screen.orientation.unlock)
+    screen.orientation.unlock(); }catch(e){}
+  const ex=document.exitFullscreen||document.webkitExitFullscreen;
+  if(ex&&fsElement()){ const p=ex.call(document);
+    if(p&&p.catch) p.catch(()=>{}); }
+}
+function toggleFullscreen(){
+  AudioSys.unlock(); AudioSys.click();
+  if(fsElement()){ fsOptedOut=true; exitGameFullscreen(); }
+  else{ fsOptedOut=false; lockTried=true; requestGameFullscreen(true); }
+  syncFullscreenButtons();
+}
+function onFullscreenChange(){
+  const on=!!fsElement();
+  if(fsWasActive&&!on) fsOptedOut=true;  // Esc/system exit = manual choice
+  fsWasActive=on;
+  syncFullscreenButtons();
+  checkOrientation(); onResize();
+  setTimeout(()=>{ checkOrientation(); onResize(); },80);
+}
+document.addEventListener('fullscreenchange',onFullscreenChange);
+document.addEventListener('webkitfullscreenchange',onFullscreenChange);
+document.querySelectorAll('[data-fs-toggle]').forEach(b=>
+  b.addEventListener('click',e=>{ e.stopPropagation(); toggleFullscreen(); }));
+syncFullscreenButtons();
 function isTouchDevice(){
   return matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0;
 }
@@ -2631,20 +2735,13 @@ function stageDims(){
                      : {w:innerWidth,h:innerHeight};
 }
 function tryLockLandscape(){
-  if(lockTried) return;
+  if(lockTried||fsOptedOut) return;      // respect manual exit, never nag
   try{
-    if(!isTouchDevice()) return;                 // laptops: leave window alone
+    if(!isCoarsePointer()) return;               // laptops (even touchscreen): leave window alone
     if(Math.min(innerWidth,innerHeight)>900) return; // large tablets/desktops
-    lockTried=true;                              // once per session, never nag
-    const el=document.documentElement;
-    const lock=()=>{ try{
-      if(screen.orientation&&screen.orientation.lock)
-        screen.orientation.lock('landscape').catch(()=>{});
-    }catch(e){} };
-    if(el.requestFullscreen && !document.fullscreenElement){
-      const p=el.requestFullscreen({navigationUI:'hide'});
-      if(p&&p.then) p.then(lock).catch(lock); else lock();
-    }else lock();
+    lockTried=true;                              // once per session
+    if(fsElement()) lockOrientationLandscape();
+    else requestGameFullscreen(false);           // silent if unsupported
   }catch(e){}
 }
 function checkOrientation(){
@@ -2702,6 +2799,9 @@ window.__goat={
   get animating(){ return !!(run&&run.anim); },
   get over(){ return !!(run&&run.over); },
   get autoRotated(){ return autoRotated; },
+  get fullscreen(){ return !!fsElement(); },
+  get fsSupported(){ return fsSupported(); },
+  get fsOptedOut(){ return fsOptedOut; },
   get stageW(){ return stageDims().w; },
   get stageH(){ return stageDims().h; }
 };
