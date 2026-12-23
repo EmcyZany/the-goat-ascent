@@ -29,7 +29,7 @@
   body.auto-rotated #turn-hint{display:block}
   @keyframes turnHintFade{0%,75%{opacity:1}100%{opacity:0}}
   /* viewport-unit sizes must follow the STAGE in rotated mode */
-  body.auto-rotated .panel{max-width:min(560px,94dvh);max-height:92dvw}
+  body.auto-rotated .panel{max-width:min(760px,96dvh);max-height:calc(100dvw - 16px)}
   body.auto-rotated #charge-meter{width:min(300px,52dvh)}
   .screen{position:fixed;inset:0;display:none;z-index:20}
   .screen.active{display:flex}
@@ -80,12 +80,23 @@
   .menu-best{font-size:clamp(12px,2vmin,16px);font-weight:700;text-shadow:0 2px 8px #000;color:#ffe9a8}
   .mee-brand{font-size:clamp(10px,1.7vmin,12px);letter-spacing:3px;opacity:.85;text-shadow:0 2px 8px #000}
 
-  /* ---------- PANELS ---------- */
-  .panel-wrap{align-items:center;justify-content:center;background:rgba(5,8,18,.66);backdrop-filter:blur(4px);padding:16px;z-index:30}
-  .panel{touch-action:pan-y;background:linear-gradient(180deg,#1b2242,#10152c);border:2px solid rgba(245,197,66,.55);border-radius:20px;max-width:min(560px,94vw);width:100%;max-height:92dvh;overflow-y:auto;padding:clamp(16px,3.4vmin,28px);box-shadow:0 24px 60px rgba(0,0,0,.6)}
+  /* ---------- PANELS ----------
+     Scroll/back fix (Favour, 2026-12-23): non-fullscreen landscape
+     (browser bars visible) leaves far less height, so panel content
+     overflowed and BACK sat below the fold with no reliable scroll.
+     Every panel is now a flex column: .panel-scroll scrolls,
+     .panel-foot (BACK / exit buttons) is ALWAYS visible. */
+  .panel-wrap{align-items:center;justify-content:center;background:rgba(5,8,18,.66);backdrop-filter:blur(4px);padding:10px;z-index:30}
+  .panel{display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(180deg,#1b2242,#10152c);border:2px solid rgba(245,197,66,.55);border-radius:20px;max-width:min(560px,96vw);width:100%;max-height:calc(100dvh - 20px);box-shadow:0 24px 60px rgba(0,0,0,.6)}
+  .panel,.panel *{touch-action:pan-y}
+  .panel-scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;min-height:0;padding:clamp(16px,3.4vmin,28px);scrollbar-width:thin;scrollbar-color:rgba(245,197,66,.6) transparent}
+  .panel-scroll::-webkit-scrollbar{width:6px}
+  .panel-scroll::-webkit-scrollbar-thumb{background:rgba(245,197,66,.55);border-radius:3px}
+  .panel-foot{flex:none;display:flex;justify-content:center;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid rgba(245,197,66,.35);background:rgba(10,14,28,.55)}
+  .panel-foot .btn-col{width:100%;margin-top:0}
   .panel h2{font-size:clamp(22px,4.4vmin,31px);letter-spacing:2px;color:#f5c542;text-align:center;margin-bottom:6px}
   .panel .sub{text-align:center;opacity:.85;margin-bottom:18px}
-  .panel-close{display:block;margin:20px auto 0;background:linear-gradient(180deg,#ffd95e,#e8a91c);color:#1d1403;border:none;border-radius:10px;padding:12px 42px;font-size:17px;font-weight:900;letter-spacing:2px;cursor:pointer}
+  .panel-close{display:block;margin:0 auto;min-width:min(260px,82%);background:linear-gradient(180deg,#ffd95e,#e8a91c);color:#1d1403;border:none;border-radius:10px;padding:12px 42px;font-size:17px;font-weight:900;letter-spacing:2px;cursor:pointer}
   .shop-item{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;margin-bottom:10px}
   .shop-swatch{width:46px;height:46px;border-radius:12px;flex:none;border:2px solid rgba(255,255,255,.35)}
   .shop-info{flex:1}.shop-info b{font-size:17px}.shop-info small{display:block;opacity:.75}
@@ -158,7 +169,10 @@
   #loading .spin{width:54px;height:54px;border-radius:50%;border:5px solid rgba(245,197,66,.25);border-top-color:#f5c542;animation:sp 0.9s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
 
-  /* Short landscape screens (phones sideways, small laptops): compact menu */
+  /* Short landscape screens (phones sideways, small laptops, and
+     NON-fullscreen phones where browser bars eat height): compact
+     menu + compact 2-column panels so options fit without scrolling;
+     .panel-scroll + always-visible .panel-foot remain the fallback. */
   @media (max-height:520px){
     .menu-top{padding-top:8px}
     .game-title{font-size:clamp(34px,10.5vmin,58px)}
@@ -168,11 +182,49 @@
     .menu-btn{padding:8px 16px;font-size:13px}
     .mee-brand{display:none}
     #controls-hint{display:block;font-size:11px;bottom:6px;left:8px;right:190px}
-    .panel{padding:16px}
-    .result-stats b{font-size:22px}
-    .big-btn{padding:12px;font-size:18px}
-    .ghost-btn{padding:10px;font-size:15px}
+    .panel{max-width:min(760px,97vw);max-height:calc(100dvh - 12px);border-radius:16px}
+    .panel-wrap{padding:6px}
+    .panel-scroll{padding:12px 18px}
+    .panel h2{font-size:21px;margin-bottom:2px}
+    .panel .sub{font-size:13px;margin-bottom:9px}
+    .panel-foot{padding:7px 14px calc(7px + env(safe-area-inset-bottom))}
+    .panel-close{padding:9px 38px;font-size:15px}
+    .settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;align-items:end}
+    .setting-row{margin-bottom:0}
+    .setting-row label{font-size:14px;margin-bottom:3px}
+    .setting-row input[type=range]{height:28px}
+    .setting-row select{padding:7px;font-size:14px}
+    .wide-btn{padding:9px;font-size:14px;margin-top:0}
+    #shop-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .shop-item{padding:8px 10px;margin-bottom:0;gap:9px}
+    .shop-swatch{width:36px;height:36px}
+    .shop-info b{font-size:15px}.shop-info small{font-size:12px}
+    .shop-buy{padding:8px 10px;font-size:13px}
+    #lb-list{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    .lb-row{padding:7px 11px;margin-bottom:0;font-size:14px}
+    .result-stats{grid-template-columns:repeat(3,1fr);gap:7px;margin:9px 0}
+    .result-stats div{padding:8px}
+    .result-stats b{font-size:20px}
+    .result-stats span{font-size:11px}
+    .btn-col{gap:8px}
+    #pause-screen .btn-col{display:grid;grid-template-columns:1fr 1fr}
+    #pause-screen #resume-btn{grid-column:1/-1}
+    #gameover-screen .btn-col{display:grid;grid-template-columns:1.25fr 1fr 1fr}
+    .big-btn{padding:10px;font-size:16px}
+    .ghost-btn{padding:8px;font-size:14px}
   }
+  /* Extra-short (non-fullscreen Spark landscape, browser bars shown) */
+  @media (max-height:380px){
+    .panel-scroll{padding:9px 16px}
+    .panel h2{font-size:19px}
+    .panel .sub{font-size:12px;margin-bottom:6px}
+    .setting-row input[type=range]{height:24px}
+    .settings-grid{gap:6px 18px}
+    .wide-btn{padding:8px;font-size:13px}
+    .panel-close{padding:8px 34px;font-size:14px}
+  }
+  /* Portrait auto-rotated stage: same compact panel layout (stage
+     height = viewport width, so height media queries do not fire) */
   body.auto-rotated .menu-top{padding-top:8px}
   body.auto-rotated .game-title{font-size:clamp(34px,10.5vmin,58px)}
   body.auto-rotated .menu-tag{font-size:13px}
@@ -181,10 +233,36 @@
   body.auto-rotated .menu-btn{padding:8px 16px;font-size:13px}
   body.auto-rotated .mee-brand{display:none}
   body.auto-rotated #controls-hint{display:block;font-size:11px;bottom:6px;left:8px;right:190px}
-  body.auto-rotated .panel{padding:16px}
-  body.auto-rotated .result-stats b{font-size:22px}
-  body.auto-rotated .big-btn{padding:12px;font-size:18px}
-  body.auto-rotated .ghost-btn{padding:10px;font-size:15px}
+  body.auto-rotated .panel-wrap{padding:6px}
+  body.auto-rotated .panel-scroll{padding:12px 18px}
+  body.auto-rotated .panel h2{font-size:21px;margin-bottom:2px}
+  body.auto-rotated .panel .sub{font-size:13px;margin-bottom:9px}
+  body.auto-rotated .panel-foot{padding:7px 14px}
+  body.auto-rotated .panel-close{padding:9px 38px;font-size:15px}
+  body.auto-rotated .settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;align-items:end}
+  body.auto-rotated .setting-row{margin-bottom:0}
+  body.auto-rotated .setting-row label{font-size:14px;margin-bottom:3px}
+  body.auto-rotated .setting-row input[type=range]{height:28px}
+  body.auto-rotated .setting-row select{padding:7px;font-size:14px}
+  body.auto-rotated .wide-btn{padding:9px;font-size:14px;margin-top:0}
+  body.auto-rotated #shop-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  body.auto-rotated .shop-item{padding:8px 10px;margin-bottom:0;gap:9px}
+  body.auto-rotated .shop-swatch{width:36px;height:36px}
+  body.auto-rotated .shop-info b{font-size:15px}
+  body.auto-rotated .shop-info small{font-size:12px}
+  body.auto-rotated .shop-buy{padding:8px 10px;font-size:13px}
+  body.auto-rotated #lb-list{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  body.auto-rotated .lb-row{padding:7px 11px;margin-bottom:0;font-size:14px}
+  body.auto-rotated .result-stats{grid-template-columns:repeat(3,1fr);gap:7px;margin:9px 0}
+  body.auto-rotated .result-stats div{padding:8px}
+  body.auto-rotated .result-stats b{font-size:20px}
+  body.auto-rotated .result-stats span{font-size:11px}
+  body.auto-rotated .btn-col{gap:8px}
+  body.auto-rotated #pause-screen .btn-col{display:grid;grid-template-columns:1fr 1fr}
+  body.auto-rotated #pause-screen #resume-btn{grid-column:1/-1}
+  body.auto-rotated #gameover-screen .btn-col{display:grid;grid-template-columns:1.25fr 1fr 1fr}
+  body.auto-rotated .big-btn{padding:10px;font-size:16px}
+  body.auto-rotated .ghost-btn{padding:8px;font-size:14px}
 </style>
 </head>
 <body>
@@ -223,28 +301,34 @@
 <!-- SHOP -->
 <section id="shop-screen" class="screen panel-wrap">
   <div class="panel">
+    <div class="panel-scroll">
     <h2>GOAT SHOP</h2>
     <p class="sub">Cosmetic only. Every goat jumps the same.<br>Your coins: <b id="shop-balance" style="color:#ffd95e">0</b></p>
     <div id="shop-list"></div>
-    <button class="panel-close" data-close="shop-screen">BACK</button>
+    </div>
+    <div class="panel-foot"><button class="panel-close" data-close="shop-screen">BACK</button></div>
   </div>
 </section>
 
 <!-- LEADERBOARD -->
 <section id="leaderboard-screen" class="screen panel-wrap">
   <div class="panel">
+    <div class="panel-scroll">
     <h2>LEADERBOARD</h2>
     <p class="sub">Your best climbs on this device.<br>Global Mee leaderboard comes with the live game.</p>
     <div id="lb-list"></div>
-    <button class="panel-close" data-close="leaderboard-screen">BACK</button>
+    </div>
+    <div class="panel-foot"><button class="panel-close" data-close="leaderboard-screen">BACK</button></div>
   </div>
 </section>
 
 <!-- SETTINGS -->
 <section id="settings-screen" class="screen panel-wrap">
   <div class="panel">
+    <div class="panel-scroll">
     <h2>SETTINGS</h2>
     <p class="sub">Tune the climb your way.</p>
+    <div class="settings-grid">
     <div class="setting-row"><label>Music volume <span id="music-val"></span></label><input type="range" id="music-vol" min="0" max="100" step="1" aria-label="Music volume"></div>
     <div class="setting-row"><label>Sound effects <span id="sfx-val"></span></label><input type="range" id="sfx-vol" min="0" max="100" step="1" aria-label="Sound effects volume"></div>
     <div class="setting-row"><label>Graphics quality</label>
@@ -252,7 +336,9 @@
     </div>
     <button class="wide-btn fs-btn" data-fs-toggle aria-pressed="false" aria-label="Enter fullscreen"></button>
     <button class="wide-btn" id="replay-intro-btn">&#9654; REPLAY INTRO VIDEO</button>
-    <button class="panel-close" data-close="settings-screen">BACK</button>
+    </div>
+    </div>
+    <div class="panel-foot"><button class="panel-close" data-close="settings-screen">BACK</button></div>
   </div>
 </section>
 
@@ -285,21 +371,24 @@
 <!-- PAUSE -->
 <section id="pause-screen" class="screen panel-wrap">
   <div class="panel">
+    <div class="panel-scroll">
     <h2>PAUSED</h2>
     <p class="sub">The mountain waits. Briefly.</p>
-    <div class="btn-col">
+    </div>
+    <div class="panel-foot"><div class="btn-col">
       <button class="big-btn" id="resume-btn">RESUME</button>
       <button class="ghost-btn fs-btn" data-fs-toggle aria-pressed="false" aria-label="Enter fullscreen"></button>
       <button class="ghost-btn" id="pause-settings-btn">SETTINGS</button>
       <button class="ghost-btn" id="restart-btn">RESTART RUN</button>
       <button class="ghost-btn" id="pause-menu-btn">MAIN MENU</button>
-    </div>
+    </div></div>
   </div>
 </section>
 
 <!-- GAME OVER -->
 <section id="gameover-screen" class="screen panel-wrap">
   <div class="panel">
+    <div class="panel-scroll">
     <h2 id="go-title">THE MOUNTAIN WINS</h2>
     <p class="sub" id="go-sub">The goat will climb again.</p>
     <div class="result-stats">
@@ -310,11 +399,12 @@
       <div><b id="go-tier">EASY</b><span>TIER REACHED</span></div>
       <div><b id="go-jumps">0</b><span>JUMPS</span></div>
     </div>
-    <div class="btn-col">
+    </div>
+    <div class="panel-foot"><div class="btn-col">
       <button class="big-btn" id="again-btn">PLAY AGAIN</button>
       <button class="ghost-btn" id="go-shop-btn">GOAT SHOP</button>
       <button class="ghost-btn" id="go-menu-btn">MAIN MENU</button>
-    </div>
+    </div></div>
   </div>
 </section>
 
@@ -2363,7 +2453,10 @@ function updateHUD(){
 }
 function showScreen(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
-  if(id) $(id).classList.add('active');
+  if(id){ $(id).classList.add('active');
+    // Panels always open at the top (BACK lives in the always-visible
+    // .panel-foot, so it is reachable even before any scrolling).
+    const sc=$(id).querySelector('.panel-scroll'); if(sc) sc.scrollTop=0; }
 }
 function updateMenuBest(){
   $('menu-best').textContent=bestScore>0

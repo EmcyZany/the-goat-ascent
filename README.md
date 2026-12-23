@@ -266,3 +266,33 @@ maxTouchPoints, fixed with the coarse-pointer guard), desktop re-run
 3/3; menu/pause/settings toggles sync, manual exit not re-forced by
 Start, external enter/exit sync, iOS hint + Start still works, zero
 console errors; screenshots preview-fullscreen-*.png.
+
+## Settings scroll/back fix (2026-12-23, Favour)
+"While I'm not on full screen, when I go to settings... I can't go
+back, no option for back... IT DOESN'T ALLOW ME TO SCROLL." Cause:
+non-fullscreen landscape (browser bars visible) leaves much less
+height; Settings content was ~550px tall, so at ~360px viewport the
+panel showed ~331px and BACK sat at y~507-551, below the fold, and
+scrolling starting on the sliders/buttons/select was unreliable.
+Fix, applied to every panel (Settings, Shop, Leaderboard, Pause,
+Game Over): each panel is a flex column capped at
+calc(100dvh - 20px) with a scrolling .panel-scroll body
+(overflow-y:auto, -webkit-overflow-scrolling:touch,
+overscroll-behavior:contain, touch-action:pan-y on the panel and all
+children so scroll can start anywhere; sliders keep instant drag)
+and an always-visible .panel-foot holding BACK / the exit buttons,
+never below the fold. Short-landscape compact layout (<=520px, extra
+at <=380px, mirrored for the portrait auto-rotated stage): wider
+panel, 2-column settings/shop/leaderboard grids, 3-column result
+stats, 2/3-column pause/game-over buttons, smaller paddings/fonts,
+so at Spark non-fullscreen sizes everything fits without scrolling
+and scroll is only a fallback. Panels open scrolled to top.
+Verified headless Chromium (touch emulation): 22/22, zero console
+errors — Settings BACK visible + panel fits at 1230x430, 1230x360
+(content fits, no scroll needed), 720x300 (all controls + BACK on
+screen, screenshot preview-settings-nonfs-720x300.png), desktop
+1280x720 and portrait-rotated 390x844; touch swipe scrolls Shop
+(0->53) with BACK staying visible; BACK tap returns to menu, and
+Pause->Settings->BACK returns to Pause; music slider still
+instant-syncs (20%->0.0946, 0->mute) with menu music playing behind
+Settings.
