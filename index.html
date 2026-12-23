@@ -72,7 +72,7 @@
 
   /* ---------- PANELS ---------- */
   .panel-wrap{align-items:center;justify-content:center;background:rgba(5,8,18,.66);backdrop-filter:blur(4px);padding:16px;z-index:30}
-  .panel{background:linear-gradient(180deg,#1b2242,#10152c);border:2px solid rgba(245,197,66,.55);border-radius:20px;max-width:min(560px,94vw);width:100%;max-height:92dvh;overflow-y:auto;padding:clamp(16px,3.4vmin,28px);box-shadow:0 24px 60px rgba(0,0,0,.6)}
+  .panel{touch-action:pan-y;background:linear-gradient(180deg,#1b2242,#10152c);border:2px solid rgba(245,197,66,.55);border-radius:20px;max-width:min(560px,94vw);width:100%;max-height:92dvh;overflow-y:auto;padding:clamp(16px,3.4vmin,28px);box-shadow:0 24px 60px rgba(0,0,0,.6)}
   .panel h2{font-size:clamp(22px,4.4vmin,31px);letter-spacing:2px;color:#f5c542;text-align:center;margin-bottom:6px}
   .panel .sub{text-align:center;opacity:.85;margin-bottom:18px}
   .panel-close{display:block;margin:20px auto 0;background:linear-gradient(180deg,#ffd95e,#e8a91c);color:#1d1403;border:none;border-radius:10px;padding:12px 42px;font-size:17px;font-weight:900;letter-spacing:2px;cursor:pointer}
@@ -83,7 +83,8 @@
   .shop-buy.equipped{background:#3fae5a;color:#fff}.shop-buy:disabled{opacity:.45;cursor:default}
   .lb-row{display:flex;justify-content:space-between;padding:11px 14px;background:rgba(255,255,255,.06);border-radius:10px;margin-bottom:8px;font-weight:700}
   .setting-row{margin-bottom:18px}.setting-row label{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}
-  .setting-row input[type=range]{width:100%;accent-color:#e8a91c;height:28px}
+  .setting-row input[type=range]{width:100%;accent-color:#e8a91c;height:36px;touch-action:pan-y;cursor:pointer}
+  .setting-row label span{color:#ffd95e;font-variant-numeric:tabular-nums}
   .setting-row select{width:100%;padding:11px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:#141a36;color:#fff;font-size:16px}
   .wide-btn{width:100%;background:rgba(245,197,66,.14);color:#f5c542;border:2px solid rgba(245,197,66,.6);border-radius:11px;padding:13px;font-size:16px;font-weight:800;letter-spacing:1px;cursor:pointer;margin-top:6px}
 
@@ -233,8 +234,8 @@
   <div class="panel">
     <h2>SETTINGS</h2>
     <p class="sub">Tune the climb your way.</p>
-    <div class="setting-row"><label>Music volume <span id="music-val"></span></label><input type="range" id="music-vol" min="0" max="100"></div>
-    <div class="setting-row"><label>Sound effects <span id="sfx-val"></span></label><input type="range" id="sfx-vol" min="0" max="100"></div>
+    <div class="setting-row"><label>Music volume <span id="music-val"></span></label><input type="range" id="music-vol" min="0" max="100" step="1" aria-label="Music volume"></div>
+    <div class="setting-row"><label>Sound effects <span id="sfx-val"></span></label><input type="range" id="sfx-vol" min="0" max="100" step="1" aria-label="Sound effects volume"></div>
     <div class="setting-row"><label>Graphics quality</label>
       <select id="quality-sel"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low (fastest)</option></select>
     </div>
@@ -276,6 +277,7 @@
     <p class="sub">The mountain waits. Briefly.</p>
     <div class="btn-col">
       <button class="big-btn" id="resume-btn">RESUME</button>
+      <button class="ghost-btn" id="pause-settings-btn">SETTINGS</button>
       <button class="ghost-btn" id="restart-btn">RESTART RUN</button>
       <button class="ghost-btn" id="pause-menu-btn">MAIN MENU</button>
     </div>
@@ -355,6 +357,7 @@ const AudioSys = {
   ctx:null, musicGain:null, sfxGain:null, windGain:null, musicTimer:null, step:0,
   menuBus:null, gameBus:null,
   menuEl:null, menuFadeTimer:null, menuPending:false,  // menu theme <audio>
+  sfxPreviewCount:0, lastSfxPreview:0,
   musicMode:null,      // what is actually playing: 'menu' | 'game' | null
   desiredMode:null,    // what should play once audio is unlocked
   init(){
@@ -388,20 +391,23 @@ const AudioSys = {
     this.menuEl=el; return el;
   },
   preloadMenu(){ try{ this.ensureMenuEl().load(); }catch(e){} },
-  menuTargetVol(){ return (settings.music/100)*0.9; },
+  volCurve(p){ const x=Math.max(0,Math.min(100,p))/100; return Math.pow(x,1.4); },
+  menuTargetVol(){ return this.volCurve(settings.music)*0.9; },
   fadeMenuEl(to,durMs,pauseAtEnd){
     const el=this.ensureMenuEl();
     if(this.menuFadeTimer){ clearInterval(this.menuFadeTimer); this.menuFadeTimer=null; }
     const from=el.volume, t0=performance.now();
+    const liveTarget = (!pauseAtEnd && this.desiredMode==='menu');
     this.menuFadeTimer=setInterval(()=>{
       const k=Math.min(1,(performance.now()-t0)/durMs);
-      el.volume=Math.max(0,Math.min(1,from+(to-from)*k));
+      const dest = liveTarget ? this.menuTargetVol() : to; // slider wins mid-fade
+      el.volume=Math.max(0,Math.min(1,from+(dest-from)*k));
       if(k>=1){ clearInterval(this.menuFadeTimer); this.menuFadeTimer=null;
         if(pauseAtEnd&&to===0) el.pause(); }
     },40);
   },
   playMenuMusic(){
-    const el=this.ensureMenuEl();
+    const el=this.ensureMenuEl(); el.muted = settings.music===0;
     const p=el.play();
     if(p&&p.then) p.then(()=>{
       this.menuPending=false; this.showMusicHint(false);
@@ -476,12 +482,29 @@ const AudioSys = {
     g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
     o.connect(g); g.connect(bus); o.start(t); o.stop(t+dur+0.05);
   },
+  // INSTANT sync (Favour 2026-12-23): slider 'input' lands on every
+  // output the same frame — menu theme element, gameplay music gain,
+  // SFX gain. No fade-chasing: any running menu fade is cancelled so
+  // it can never override the slider afterwards. 0 = true mute each.
   applyVolumes(){
-    if(this.menuEl&&this.desiredMode==='menu'&&!this.menuEl.paused)
-      this.fadeMenuEl(this.menuTargetVol(),150,false);
+    if(this.menuEl&&this.desiredMode==='menu'&&!this.menuEl.paused){
+      if(this.menuFadeTimer){ clearInterval(this.menuFadeTimer); this.menuFadeTimer=null; }
+      this.menuEl.volume=this.menuTargetVol();
+      this.menuEl.muted = settings.music===0;
+    }
     if(!this.ctx) return;
-    this.musicGain.gain.value = (settings.music/100)*0.5;
-    this.sfxGain.gain.value   = (settings.sfx/100)*0.9;
+    const t=this.ctx.currentTime;
+    [this.musicGain,this.sfxGain].forEach(g=>{
+      g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value,t);
+    });
+    this.musicGain.gain.value = this.volCurve(settings.music)*0.5;
+    this.sfxGain.gain.value   = this.volCurve(settings.sfx)*0.9;
+  },
+  previewSfx(force){
+    const now=performance.now();
+    if(!force && now-this.lastSfxPreview<140) return; // throttle drag ticks
+    this.lastSfxPreview=now; this.sfxPreviewCount++;
+    this.click();
   },
   tone(freq, dur, type, vol, slideTo, when){
     if(!this.ctx) return;
@@ -2427,10 +2450,26 @@ $('pause-btn').addEventListener('click',pauseGame);
 $('shop-btn').addEventListener('click',()=>{AudioSys.init();AudioSys.click();renderShop();showScreen('shop-screen');});
 $('go-shop-btn').addEventListener('click',()=>{AudioSys.click();renderShop();showScreen('shop-screen');});
 $('leaderboard-btn').addEventListener('click',()=>{AudioSys.init();AudioSys.click();renderLeaderboard();showScreen('leaderboard-screen');});
-$('settings-btn').addEventListener('click',()=>{AudioSys.init();AudioSys.click();syncSettings();showScreen('settings-screen');});
+let settingsReturn='menu';   // where BACK from Settings goes: menu | pause
+function openSettings(from){
+  settingsReturn=from||'menu';
+  AudioSys.unlock(); AudioSys.click(); syncSettings();
+  showScreen('settings-screen');
+  // Music keeps playing behind Settings so volume changes are heard
+  // live: menu theme from the menu; from pause, preview the gameplay
+  // loop at the slider level (suspended again on BACK to pause).
+  if(settingsReturn==='pause') AudioSys.setMusicMode('game');
+  else if(AudioSys.desiredMode==='menu') AudioSys.playMenuMusic();
+}
+$('settings-btn').addEventListener('click',()=>openSettings('menu'));
+$('pause-settings-btn').addEventListener('click',()=>openSettings('pause'));
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>{
   AudioSys.click();
-  if(gameState==='gameover') showScreen('gameover-screen');
+  if(b.dataset.close==='settings-screen'&&settingsReturn==='pause'){
+    gameState='paused'; showScreen('pause-screen');
+    AudioSys.suspendMusic();   // preview ends; Resume restarts it
+  }
+  else if(gameState==='gameover') showScreen('gameover-screen');
   else { gameState='menu'; showScreen('menu-screen'); }
 }));
 function renderShop(){
@@ -2480,12 +2519,14 @@ function syncSettings(){
 }
 $('music-vol').addEventListener('input',e=>{
   settings.music=+e.target.value; $('music-val').textContent=settings.music+'%';
-  store.set('settings',settings); AudioSys.init(); AudioSys.applyVolumes();
+  store.set('settings',settings); AudioSys.unlock(); AudioSys.applyVolumes();
 });
 $('sfx-vol').addEventListener('input',e=>{
   settings.sfx=+e.target.value; $('sfx-val').textContent=settings.sfx+'%';
-  store.set('settings',settings); AudioSys.init(); AudioSys.applyVolumes(); AudioSys.click();
+  store.set('settings',settings); AudioSys.unlock(); AudioSys.applyVolumes();
+  AudioSys.previewSfx(false);            // throttled tick at the new level
 });
+$('sfx-vol').addEventListener('change',()=>AudioSys.previewSfx(true));
 $('quality-sel').addEventListener('change',e=>{
   settings.quality=e.target.value; store.set('settings',settings); applyQuality();
 });
@@ -2644,6 +2685,11 @@ window.__goat={
   get menuMusicTime(){ return AudioSys.menuEl?AudioSys.menuEl.currentTime:0; },
   get menuMusicVolume(){ return AudioSys.menuEl?AudioSys.menuEl.volume:0; },
   get menuMusicPending(){ return AudioSys.menuPending; },
+  get musicSetting(){ return settings.music; },
+  get sfxSetting(){ return settings.sfx; },
+  get musicGainValue(){ return AudioSys.musicGain?AudioSys.musicGain.gain.value:-1; },
+  get sfxGainValue(){ return AudioSys.sfxGain?AudioSys.sfxGain.gain.value:-1; },
+  get sfxPreviewCount(){ return AudioSys.sfxPreviewCount; },
   get introPlaying(){ const v=document.getElementById('intro-video');
     return !!v&&!v.paused&&!v.ended&&v.currentTime>0; },
   get introMuted(){ const v=document.getElementById('intro-video'); return !!v&&v.muted; },

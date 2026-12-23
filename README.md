@@ -217,3 +217,27 @@ telegraphed by shadow + warning before falling. Verified headless:
 20/20 checks (thresholds, ramp, banner/HUD, coin values, game-over
 tier, safe-route BFS to row 600, hazard-rate bands, zero console
 errors); screenshots preview-diff-easy.png / preview-diff-hard.png.
+
+## Instant volume sync (2026-12-23, Favour)
+"The music and sound volume adjustment isn't working. When the music is
+reduced in the settings, it should sync instantly for the player, the
+same with the sounds." Root causes: menu-theme volume was chased through
+a 150ms fade timer restarted on every slider `input` (40ms ticks), so
+while dragging the audible volume never equalled the slider; the page's
+`touch-action:none` could block native range-slider dragging on touch
+phones; the SFX preview click fired on every input event (spam); and
+Settings was unreachable from pause. Fix: `applyVolumes()` now lands
+instantly, same frame, on the menu theme element (any running fade is
+cancelled; transition fades read the live slider target), the gameplay
+music gain and the SFX gain, with a perceptual curve (p/100)^1.4, 0 =
+true mute per channel, percentage readouts live. Sliders/panel get
+`touch-action:pan-y` so touch dragging works. SFX preview tick is
+throttled (140ms) during drag plus one on release. Settings added to
+the pause screen: menu music keeps playing behind Settings from the
+menu, and from pause the gameplay loop previews at the slider level
+(suspended again on BACK, restarted on Resume). Values persist in
+localStorage and apply on load. Verified headless (real clicks + slider
+input events): 25/25 — music 20%->element 0.0946 instantly with Settings
+open, 0->0, 100->0.9; SFX gain 0/50/100% -> 0/0.341/0.9; gameplay gain
+at 35% -> 0.115; pause-preview at 10% -> 0.0199; reload restores
+10%/42% sliders and volume; zero console errors.
