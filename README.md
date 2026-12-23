@@ -296,3 +296,27 @@ screen, screenshot preview-settings-nonfs-720x300.png), desktop
 Pause->Settings->BACK returns to Pause; music slider still
 instant-syncs (20%->0.0946, 0->mute) with menu music playing behind
 Settings.
+
+## Cosmetics test mode (2026-12-23, Favour) — TEMPORARY, ON
+Favour: unlock all goat cosmetics for now to test them all; after
+testing, put back the coin prices and reset the game for every player
+so players must buy a goat before they can switch. Implemented as one
+flag, TEST_UNLOCK_ALL_COSMETICS = true, beside COSTUMES in index.html.
+While ON: all 6 goats (Classic free, Super 150, Royal 300, Space 450,
+Ninja 600, Football 800 — prices preserved in data, shown struck
+through) are equippable free with no coin deduction and no ownership
+change; shop shows a TEST MODE badge, "Unlocked for testing" per item,
+and a "Now wearing" preview bar; menu line names the equipped goat;
+selection persists. Coins/progress NOT reset now. Each costume also
+gained a distinct accessory so they read clearly from behind: Super =
+red hero cape, Royal = purple cape + gold crown, Space = glass helmet
+bubble + blue ring/antenna, Ninja = red headband with tails + mask,
+Football = green headband + match ball at the hip (Classic = original).
+RESTORE PLAN, only on Favour's later word: set the flag false (prices
+and locks return) AND ship a versioned save reset clearing
+unlocks/coins/best/runs for every player. Verified headless Chromium:
+seeded 123 coins + classic-only owned, equipped all 6 free, coins
+stayed 123, owned stayed [classic], each persisted across reload,
+menu/preview/accessory state correct, zero console errors;
+screenshots preview-testmode-shop.png, preview-costume-*-shop.png,
+preview-costume-*-game.png, preview-costumes-contact-sheet.png.

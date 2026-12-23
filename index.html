@@ -102,6 +102,13 @@
   .shop-info{flex:1}.shop-info b{font-size:17px}.shop-info small{display:block;opacity:.75}
   .shop-buy{background:#e8a91c;color:#1d1403;border:none;border-radius:9px;padding:10px 16px;font-weight:900;cursor:pointer;white-space:nowrap}
   .shop-buy.equipped{background:#3fae5a;color:#fff}.shop-buy:disabled{opacity:.45;cursor:default}
+  .test-badge{display:none;margin:0 auto 12px;width:fit-content;background:linear-gradient(180deg,#ff5e7a,#d63a5f);color:#fff;border:2px solid #ffd95e;border-radius:999px;padding:6px 16px;font-weight:900;letter-spacing:1.5px;font-size:13px;text-align:center}
+  .test-badge.on{display:block}
+  .shop-preview{display:flex;align-items:center;gap:12px;background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.5);border-radius:14px;padding:10px 14px;margin-bottom:12px}
+  .shop-preview .pv-dots{display:flex;gap:6px;flex:none}
+  .shop-preview .pv-dot{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.5)}
+  .shop-preview b{font-size:16px}.shop-preview small{display:block;opacity:.85}
+  .was-price{text-decoration:line-through;opacity:.65}
   .lb-row{display:flex;justify-content:space-between;padding:11px 14px;background:rgba(255,255,255,.06);border-radius:10px;margin-bottom:8px;font-weight:700}
   .setting-row{margin-bottom:18px}.setting-row label{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}
   .setting-row input[type=range]{width:100%;accent-color:#e8a91c;height:36px;touch-action:pan-y;cursor:pointer}
@@ -303,7 +310,9 @@
   <div class="panel">
     <div class="panel-scroll">
     <h2>GOAT SHOP</h2>
+    <div class="test-badge" id="shop-test-badge">&#129514; TEST MODE &mdash; ALL GOATS UNLOCKED</div>
     <p class="sub">Cosmetic only. Every goat jumps the same.<br>Your coins: <b id="shop-balance" style="color:#ffd95e">0</b></p>
+    <div class="shop-preview" id="shop-preview"></div>
     <div id="shop-list"></div>
     </div>
     <div class="panel-foot"><button class="panel-close" data-close="shop-screen">BACK</button></div>
@@ -447,13 +456,20 @@ let bestRuns    = store.get('runs', []);
 let ownedGoats  = store.get('owned', ['classic']);
 let equippedGoat= store.get('equipped', 'classic');
 
+// >>> TEST MODE (2026-12-23, Favour): all goat cosmetics temporarily
+// >>> unlocked free so every costume can be tested. Prices below stay
+// >>> as the real prices. TO RESTORE: set this flag to false (prices
+// >>> and locks return instantly) AND ship the versioned save reset
+// >>> Favour asked for, so every player starts fresh and must buy a
+// >>> goat before switching. Do NOT reset until she says testing is done.
+const TEST_UNLOCK_ALL_COSMETICS = true;
 const COSTUMES = [
   {id:'classic', name:'Classic Goat', desc:'The summit original. Black, white and gold.', price:0,   jacket:0xf2f0ea, trim:0xe8a91c, pants:0x1c1e26},
-  {id:'super',   name:'Super Goat',   desc:'Red jacket, hero energy.',                    price:150, jacket:0xc22e2e, trim:0xffd95e, pants:0x24306e},
-  {id:'royal',   name:'Royal Goat',   desc:'Gold-trimmed royal purple.',                  price:300, jacket:0x5b2a86, trim:0xffd95e, pants:0x2a1a3e},
-  {id:'space',   name:'Space Goat',   desc:'Silver suit for very high climbs.',           price:450, jacket:0xc9d4e6, trim:0x3fa7ff, pants:0x33415e},
-  {id:'ninja',   name:'Ninja Goat',   desc:'Silent hooves. Shiba approved.',              price:600, jacket:0x23283d, trim:0xd63a2f, pants:0x14161f},
-  {id:'football',name:'Football Goat',desc:'Green kit. The real GOAT.',                   price:800, jacket:0x1e9e4a, trim:0xffffff, pants:0xffffff}
+  {id:'super',   name:'Super Goat',   desc:'Red jacket, blue pants, flowing hero cape.',  price:150, jacket:0xc22e2e, trim:0xffd95e, pants:0x24306e},
+  {id:'royal',   name:'Royal Goat',   desc:'Royal purple, gold crown and cape.',          price:300, jacket:0x5b2a86, trim:0xffd95e, pants:0x2a1a3e},
+  {id:'space',   name:'Space Goat',   desc:'Silver suit, glass helmet, blue trim.',       price:450, jacket:0xc9d4e6, trim:0x3fa7ff, pants:0x33415e},
+  {id:'ninja',   name:'Ninja Goat',   desc:'Dark suit, red headband. Shiba approved.',    price:600, jacket:0x23283d, trim:0xd63a2f, pants:0x14161f},
+  {id:'football',name:'Football Goat',desc:'Green kit, white shorts, match ball.',        price:800, jacket:0x1e9e4a, trim:0xffffff, pants:0xffffff}
 ];
 
 /* ---------------- audio (all generated, no assets) ---------------- */
@@ -1446,6 +1462,76 @@ function buildGoat(){
   strap.rotation.x=Math.PI/2-0.44; strap.position.set(0,0.33,0.04); head.add(strap);
   head.add(box(0.16,0.07,0.05,trimMat,0,0.3,0.4));                  // strap buckle at back
 
+  // ---- costume accessories: one unmistakable extra per goat, toggled
+  // by applyCostume(). Built once, hidden unless equipped. ----
+  const accMat=h=>new THREE.MeshStandardMaterial({color:h,roughness:0.55});
+  goatParts.accessories={};
+  function cape(hex,hemHex){
+    const grp=new THREE.Group();
+    const cloth=new THREE.Mesh(new THREE.PlaneGeometry(0.95,1.25,6,6),
+      new THREE.MeshStandardMaterial({color:hex,roughness:0.8,side:THREE.DoubleSide}));
+    const pos=cloth.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){ const y=pos.getY(i);
+      pos.setZ(i,Math.sin((y+0.625)*2.2)*0.09+(0.625-y)*0.16); }
+    cloth.geometry.computeVertexNormals();
+    cloth.position.set(0,-0.28,0.68); cloth.rotation.x=0.16; grp.add(cloth);
+    grp.add(box(0.95,0.09,0.04,accMat(hemHex),0,-0.88,0.9));        // hem stripe
+    grp.add(box(0.7,0.1,0.06,accMat(hemHex),0,0.36,0.56));          // collar clasp bar
+    body.add(grp); return grp;
+  }
+  goatParts.accessories.super=cape(0xc22e2e,0xffd95e);              // hero cape
+  goatParts.accessories.royal=cape(0x5b2a86,0xffd95e);              // royal cape
+  { // royal crown between the horns
+    const crown=new THREE.Group(); crown.position.set(0,0.66,0.02); crown.rotation.z=0.1;
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.27,0.17,18,1,true),
+      new THREE.MeshStandardMaterial({color:0xf5c542,roughness:0.3,metalness:0.65,side:THREE.DoubleSide}));
+    crown.add(band);
+    for(let i=0;i<6;i++){ const a=i/6*Math.PI*2;
+      const spike=new THREE.Mesh(new THREE.ConeGeometry(0.065,0.2,8),accMat(0xf5c542));
+      spike.position.set(Math.cos(a)*0.24,0.17,Math.sin(a)*0.24); crown.add(spike);
+      crown.add(ball(0.045,accMat(i%2?0xd63a5f:0x3fa7ff),
+        Math.cos(a)*0.26,0.02,Math.sin(a)*0.26)); }
+    head.add(crown); goatParts.accessories.royal.add(new THREE.Group());
+    goatParts.royalCrown=crown;
+  }
+  { // space helmet: glass bubble + blue neck ring + antenna
+    const helm=new THREE.Group();
+    const bubble=new THREE.Mesh(new THREE.SphereGeometry(0.56,24,18),
+      new THREE.MeshStandardMaterial({color:0xbfe3ff,roughness:0.08,metalness:0.1,
+        transparent:true,opacity:0.2,depthWrite:false}));
+    bubble.position.set(0,0.12,0); helm.add(bubble);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.06,10,28),accMat(0x3fa7ff));
+    ring.rotation.x=Math.PI/2; ring.position.set(0,-0.34,0); helm.add(ring);
+    const ant=box(0.035,0.42,0.035,accMat(0xc9d4e6),0.42,0.62,0); ant.rotation.z=-0.25; helm.add(ant);
+    helm.add(ball(0.07,new THREE.MeshBasicMaterial({color:0xff5e7a}),0.47,0.85,0));
+    head.add(helm); goatParts.accessories.space=helm;
+  }
+  { // ninja headband + flowing tails + face mask band
+    const nb=new THREE.Group();
+    const band=new THREE.Mesh(new THREE.TorusGeometry(0.41,0.075,10,28),accMat(0xd63a2f));
+    band.rotation.x=Math.PI/2-0.18; band.position.set(0,0.3,0); band.scale.set(1,1,0.92); nb.add(band);
+    [-1,1].forEach(sd=>{ const tail=box(0.11,0.55,0.03,accMat(0xd63a2f),0.16*sd,0.02,0.48);
+      tail.rotation.x=0.35; tail.rotation.z=0.22*sd; nb.add(tail); });
+    const mask=box(0.52,0.2,0.1,accMat(0x23283d),0,-0.22,-0.34); mask.rotation.x=0.25; nb.add(mask);
+    head.add(nb); goatParts.accessories.ninja=nb;
+  }
+  { // football: green/white headband + match ball at the hip
+    const fb=new THREE.Group();
+    const band=new THREE.Mesh(new THREE.TorusGeometry(0.41,0.07,10,28),accMat(0x1e9e4a));
+    band.rotation.x=Math.PI/2-0.18; band.position.set(0,0.3,0); band.scale.set(1,1,0.92); fb.add(band);
+    const stripe=new THREE.Mesh(new THREE.TorusGeometry(0.415,0.028,8,28),accMat(0xffffff));
+    stripe.rotation.x=Math.PI/2-0.18; stripe.position.set(0,0.3,0); stripe.scale.set(1,1,0.92); fb.add(stripe);
+    head.add(fb);
+    const ballGrp=new THREE.Group(); ballGrp.position.set(0.62,-0.42,0.3);
+    ballGrp.add(ball(0.24,accMat(0xffffff),0,0,0));
+    [[0,0.2,0.12],[0.18,-0.08,0.13],[-0.18,-0.08,0.13],[0.1,0.1,-0.19],[-0.12,-0.16,-0.15]]
+      .forEach(p=>ballGrp.add(ball(0.075,accMat(0x14161f),p[0],p[1],p[2])));
+    body.add(ballGrp); fb.userData.ball=ballGrp;
+    goatParts.accessories.football=fb;
+  }
+  Object.values(goatParts.accessories).forEach(a=>a.visible=false);
+  if(goatParts.royalCrown) goatParts.royalCrown.visible=false;
+
   g.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
   return g;
 }
@@ -1456,6 +1542,11 @@ function applyCostume(id){
     goatParts.trimMat.color.setHex(c.trim);
     goatParts.pantsMat.color.setHex(c.pants);
   }
+  if(goatParts.accessories)
+    Object.entries(goatParts.accessories).forEach(([k,grp])=>grp.visible=(k===c.id));
+  if(goatParts.royalCrown) goatParts.royalCrown.visible=(c.id==='royal');
+  const fb=goatParts.accessories&&goatParts.accessories.football;
+  if(fb&&fb.userData.ball) fb.userData.ball.visible=(c.id==='football');
 }
 
 /* ---------------- platforms: logical graph, 3 lanes x rows ---------------- */
@@ -2459,9 +2550,10 @@ function showScreen(id){
     const sc=$(id).querySelector('.panel-scroll'); if(sc) sc.scrollTop=0; }
 }
 function updateMenuBest(){
-  $('menu-best').textContent=bestScore>0
+  const cur=COSTUMES.find(x=>x.id===equippedGoat)||COSTUMES[0];
+  $('menu-best').textContent=(bestScore>0
     ? 'Personal best: '+bestScore+'  •  Coins: '+coinBalance
-    : 'Coins: '+coinBalance;
+    : 'Coins: '+coinBalance)+'  •  🐐 '+cur.name;
 }
 
 /* ---------------- intro video flow (autoplay) ----------------
@@ -2581,20 +2673,36 @@ document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',
 }));
 function renderShop(){
   $('shop-balance').textContent=coinBalance;
+  $('shop-test-badge').classList.toggle('on',TEST_UNLOCK_ALL_COSMETICS);
+  const hex=h=>'#'+h.toString(16).padStart(6,'0');
+  const cur=COSTUMES.find(x=>x.id===equippedGoat)||COSTUMES[0];
+  $('shop-preview').innerHTML=
+    '<div class="pv-dots"><span class="pv-dot" style="background:'+hex(cur.jacket)+'"></span>'+
+    '<span class="pv-dot" style="background:'+hex(cur.trim)+'"></span>'+
+    '<span class="pv-dot" style="background:'+hex(cur.pants)+'"></span></div>'+
+    '<div><b>Now wearing: '+cur.name+'</b><small>'+cur.desc+'</small></div>';
   const list=$('shop-list'); list.innerHTML='';
   COSTUMES.forEach(c=>{
-    const owned=ownedGoats.includes(c.id), equipped=equippedGoat===c.id;
+    const owned=TEST_UNLOCK_ALL_COSMETICS||ownedGoats.includes(c.id),
+          equipped=equippedGoat===c.id;
     const row=document.createElement('div'); row.className='shop-item';
     const sw=document.createElement('div'); sw.className='shop-swatch';
-    sw.style.background='linear-gradient(135deg,#'+c.jacket.toString(16).padStart(6,'0')+' 55%,#'+c.trim.toString(16).padStart(6,'0')+')';
+    sw.style.background='linear-gradient(135deg,'+hex(c.jacket)+' 55%,'+hex(c.trim)+')';
     const info=document.createElement('div'); info.className='shop-info';
-    info.innerHTML='<b>'+c.name+'</b><small>'+c.desc+'</small>';
+    info.innerHTML='<b>'+c.name+'</b><small>'+c.desc+'</small>'+
+      (TEST_UNLOCK_ALL_COSMETICS
+        ? '<small>Unlocked for testing'+(c.price>0
+            ? ' &bull; <span class="was-price">&#129689; '+c.price+'</span>':'')+'</small>'
+        : '');
     const btn=document.createElement('button'); btn.className='shop-buy'+(equipped?' equipped':'');
+    btn.dataset.costume=c.id;
     btn.textContent=equipped?'EQUIPPED':owned?'EQUIP':'🪙 '+c.price;
     btn.disabled=equipped||(!owned&&coinBalance<c.price);
     btn.addEventListener('click',()=>{
       AudioSys.init();
-      if(!owned){
+      if(TEST_UNLOCK_ALL_COSMETICS){
+        AudioSys.click();   // free test equip: no coins, no ownership change
+      }else if(!ownedGoats.includes(c.id)){
         if(coinBalance<c.price) return;
         coinBalance-=c.price; ownedGoats.push(c.id);
         store.set('coins',coinBalance); store.set('owned',ownedGoats);
