@@ -320,3 +320,28 @@ stayed 123, owned stayed [classic], each persisted across reload,
 menu/preview/accessory state correct, zero console errors;
 screenshots preview-testmode-shop.png, preview-costume-*-shop.png,
 preview-costume-*-game.png, preview-costumes-contact-sheet.png.
+
+## Volume slider regression fix (2026-12-23, Favour)
+"Check the music and sound settings again, it's no longer working. It
+should change instantly while setting it up by the players." Reproduced
+with real touch-emulated drags: in portrait auto-rotated mode the slider
+value froze (70 -> 71, then pointercancel) because the settings-scroll
+fix set touch-action:pan-y on the panel AND all children including the
+sliders — the browser stole the drag gesture for panel scrolling, worst
+when the stage is rotated 90deg and the track runs vertically on screen,
+so every drag read as a vertical pan. Fix: touch-action:none ONLY on
+the sliders, custom pointer dragging (bindVolumeSlider: pointer capture,
+value from pointer position along the track in stage axes — screen Y
+when auto-rotated, screen X otherwise; tap-on-track jumps + drags;
+keyboard arrows still native), big thumb + filled track, and
+applyVolumes now lands on the menu theme even while it is pending/paused
+so it never starts at a stale volume. Panel scroll still works starting
+anywhere off the slider; always-visible BACK unchanged. Verified
+headless Chromium with real touch/mouse drag sequences (not synthetic
+input events): 27/27, zero console errors — landscape 720x300 music
+70->20 with mid-drag 45%/label/audible volume (0.294) all in sync
+same-frame, SFX 85->30 gain 0.167 + preview ticks, tap-track to 90,
+mouse drag to 60, panel scrolls off-slider at 720x260 with BACK visible,
+pause->settings gameplay gain at 25% = 0.0718 instantly, portrait
+auto-rotated 390x844 music 70->20 (mid 49%) and SFX 85->30; screenshots
+preview-volume-slider-mid-drag.png, preview-volume-slider-portrait.png.

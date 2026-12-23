@@ -111,7 +111,26 @@
   .was-price{text-decoration:line-through;opacity:.65}
   .lb-row{display:flex;justify-content:space-between;padding:11px 14px;background:rgba(255,255,255,.06);border-radius:10px;margin-bottom:8px;font-weight:700}
   .setting-row{margin-bottom:18px}.setting-row label{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}
-  .setting-row input[type=range]{width:100%;accent-color:#e8a91c;height:36px;touch-action:pan-y;cursor:pointer}
+  /* Volume sliders (regression fix, Favour 2026-12-23): touch-action
+     MUST be none on the slider itself. With pan-y the browser steals
+     the gesture for panel scrolling — fatally in portrait auto-rotated
+     mode, where the track runs vertically on screen, so every drag
+     became a vertical pan, the pointer was cancelled and the value
+     froze. Dragging is handled by custom pointer code (see
+     bindVolumeSlider); panel scroll still works starting anywhere
+     OFF the slider. Big thumb + filled track for touch feedback. */
+  .panel .setting-row input[type=range]{width:100%;height:36px;touch-action:none;cursor:pointer;
+    -webkit-appearance:none;appearance:none;background:transparent;margin:0;padding:0}
+  .setting-row input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;
+    background:linear-gradient(90deg,#e8a91c var(--fill,50%),rgba(255,255,255,.22) var(--fill,50%))}
+  .setting-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:26px;height:26px;border-radius:50%;background:#ffd95e;border:3px solid #7a5205;
+    margin-top:-9px;box-shadow:0 2px 8px rgba(0,0,0,.55)}
+  .setting-row input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:rgba(255,255,255,.22)}
+  .setting-row input[type=range]::-moz-range-progress{height:8px;border-radius:4px;background:#e8a91c}
+  .setting-row input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;
+    background:#ffd95e;border:3px solid #7a5205;box-shadow:0 2px 8px rgba(0,0,0,.55)}
+  .setting-row input[type=range]:active::-webkit-slider-thumb{background:#fff0b8}
   .setting-row label span{color:#ffd95e;font-variant-numeric:tabular-nums}
   .setting-row select{width:100%;padding:11px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:#141a36;color:#fff;font-size:16px}
   .wide-btn{width:100%;background:rgba(245,197,66,.14);color:#f5c542;border:2px solid rgba(245,197,66,.6);border-radius:11px;padding:13px;font-size:16px;font-weight:800;letter-spacing:1px;cursor:pointer;margin-top:6px}
@@ -607,7 +626,9 @@ const AudioSys = {
   // SFX gain. No fade-chasing: any running menu fade is cancelled so
   // it can never override the slider afterwards. 0 = true mute each.
   applyVolumes(){
-    if(this.menuEl&&this.desiredMode==='menu'&&!this.menuEl.paused){
+    // Menu theme: land instantly even if it is momentarily paused /
+    // pending a gesture, so it can never start at a stale volume.
+    if(this.menuEl&&this.desiredMode==='menu'){
       if(this.menuFadeTimer){ clearInterval(this.menuFadeTimer); this.menuFadeTimer=null; }
       this.menuEl.volume=this.menuTargetVol();
       this.menuEl.muted = settings.music===0;
@@ -2728,19 +2749,78 @@ function renderLeaderboard(){
 }
 function syncSettings(){
   $('music-vol').value=settings.music; $('sfx-vol').value=settings.sfx;
+  $('music-vol').style.setProperty('--fill',settings.music+'%');
+  $('sfx-vol').style.setProperty('--fill',settings.sfx+'%');
   $('quality-sel').value=settings.quality;
   $('music-val').textContent=settings.music+'%';
   $('sfx-val').textContent=settings.sfx+'%';
 }
-$('music-vol').addEventListener('input',e=>{
-  settings.music=+e.target.value; $('music-val').textContent=settings.music+'%';
+/* Volume setters: value, readout, fill and audible volume all land
+   the SAME frame, while the player is still dragging. */
+function setMusicVolume(v){
+  settings.music=Math.max(0,Math.min(100,Math.round(v)));
+  $('music-vol').value=settings.music;
+  $('music-vol').style.setProperty('--fill',settings.music+'%');
+  $('music-val').textContent=settings.music+'%';
   store.set('settings',settings); AudioSys.unlock(); AudioSys.applyVolumes();
-});
-$('sfx-vol').addEventListener('input',e=>{
-  settings.sfx=+e.target.value; $('sfx-val').textContent=settings.sfx+'%';
+}
+function setSfxVolume(v){
+  settings.sfx=Math.max(0,Math.min(100,Math.round(v)));
+  $('sfx-vol').value=settings.sfx;
+  $('sfx-vol').style.setProperty('--fill',settings.sfx+'%');
+  $('sfx-val').textContent=settings.sfx+'%';
   store.set('settings',settings); AudioSys.unlock(); AudioSys.applyVolumes();
   AudioSys.previewSfx(false);            // throttled tick at the new level
-});
+}
+/* Custom slider dragging (regression fix, Favour 2026-12-23).
+   Native range dragging broke on her Tecno after the settings-scroll
+   fix: touch-action:pan-y let the browser steal the gesture for panel
+   scrolling (pointercancel, value frozen) — worst in portrait
+   auto-rotated mode, where the track is vertical on screen so every
+   drag reads as a vertical pan. So: touch-action:none on the slider
+   (CSS), pointer capture here, value computed from the pointer's
+   position along the track in STAGE axes (screen Y when auto-rotated,
+   screen X otherwise). Tap-on-track jumps and drags; panel scroll
+   still works starting anywhere off the slider. Keyboard arrows keep
+   working through the native 'input' listener below. */
+function bindVolumeSlider(el,setter,onRelease){
+  let dragId=null;
+  const valueFromPointer=e=>{
+    const r=el.getBoundingClientRect(), pad=13;  // thumb radius
+    let frac;
+    if(autoRotated){          // stage rotated 90deg: local +x = screen down
+      frac=((e.clientY-r.top)-pad)/Math.max(1,r.height-2*pad);
+    }else{
+      frac=((e.clientX-r.left)-pad)/Math.max(1,r.width-2*pad);
+    }
+    return Math.max(0,Math.min(1,frac))*100;
+  };
+  el.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0) return;
+    dragId=e.pointerId;
+    try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    el.focus({preventScroll:true});
+    setter(valueFromPointer(e));         // tap-on-track: instant jump
+    e.preventDefault();                  // no native drag / panel scroll
+  });
+  el.addEventListener('pointermove',e=>{
+    if(dragId===null||e.pointerId!==dragId) return;
+    setter(valueFromPointer(e));         // instant, same frame, mid-drag
+    e.preventDefault();
+  });
+  const end=e=>{
+    if(dragId===null||e.pointerId!==dragId) return;
+    dragId=null;
+    if(onRelease) onRelease();
+    e.preventDefault();
+  };
+  el.addEventListener('pointerup',end);
+  el.addEventListener('pointercancel',end);
+}
+bindVolumeSlider($('music-vol'),setMusicVolume,null);
+bindVolumeSlider($('sfx-vol'),setSfxVolume,()=>AudioSys.previewSfx(true));
+$('music-vol').addEventListener('input',e=>setMusicVolume(+e.target.value));
+$('sfx-vol').addEventListener('input',e=>setSfxVolume(+e.target.value));
 $('sfx-vol').addEventListener('change',()=>AudioSys.previewSfx(true));
 $('quality-sel').addEventListener('change',e=>{
   settings.quality=e.target.value; store.set('settings',settings); applyQuality();
